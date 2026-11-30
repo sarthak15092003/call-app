@@ -334,6 +334,7 @@ export default function ReportsPage() {
   });
 
   const phoneToEventsMap = new Map<string, Set<string>>();
+  const phoneToUploadedDatesMap = new Map<string, Set<string>>();
   const phoneToNameMap = new Map<string, string>();
   const leadsPhoneSet = new Set<string>();
   allLeads.forEach((l) => {
@@ -356,6 +357,15 @@ export default function ReportsPage() {
       }
       if (resolvedEvent) {
         phoneToEventsMap.get(cleanPhone)!.add(resolvedEvent);
+      }
+
+      // Track lead upload/creation date
+      if (l.created_at) {
+        const upDate = l.created_at.slice(0, 10);
+        if (!phoneToUploadedDatesMap.has(cleanPhone)) {
+          phoneToUploadedDatesMap.set(cleanPhone, new Set<string>());
+        }
+        phoneToUploadedDatesMap.get(cleanPhone)!.add(upDate);
       }
     }
   });
@@ -403,15 +413,27 @@ export default function ReportsPage() {
     }
     if (agentFilter !== 'all' && (a.agent_name || "sarthak's F16").trim() !== agentFilter) return false;
 
-    // Date Filter (YYYY-MM-DD from Call Start Time)
+    // Event Date Filter (Matches either call start_time date or sheet lead upload date)
     if (dateFilter) {
+      let matches = false;
       try {
         const callDate = new Date(a.start_time);
         if (!isNaN(callDate.getTime())) {
-          const callDateStr = callDate.toISOString().slice(0, 10);
-          if (callDateStr !== dateFilter) return false;
+          if (callDate.toISOString().slice(0, 10) === dateFilter) {
+            matches = true;
+          }
         }
       } catch (e) {}
+
+      if (!matches) {
+        const cleanCustomerPhone = (a.customer_number || '').replace(/\D/g, '').slice(-10);
+        const upDates = phoneToUploadedDatesMap.get(cleanCustomerPhone);
+        if (upDates && upDates.has(dateFilter)) {
+          matches = true;
+        }
+      }
+
+      if (!matches) return false;
     }
 
     // Matched with Uploaded Database Filter
@@ -628,20 +650,23 @@ export default function ReportsPage() {
                 ))}
               </select>
 
-              {/* EVENT DATE FILTER */}
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700" title="Filter calls by Event Date (YYYY-MM-DD)">
-                <Calendar className="w-3.5 h-3.5 text-slate-400" />
+              {/* EVENT DATE FILTER (FILTER BY EVENT DATE / SHEET UPLOAD DATE) */}
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 shadow-sm" title="Filter calls by Event Date uploaded on sheet (YYYY-MM-DD)">
+                <Calendar className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                  Event Date:
+                </span>
                 <input
                   type="date"
                   value={dateFilter}
                   onChange={(e) => setDateFilter(e.target.value)}
-                  className="bg-transparent text-xs text-slate-700 dark:text-slate-300 focus:outline-none font-medium cursor-pointer"
+                  className="bg-transparent text-xs text-slate-700 dark:text-slate-200 focus:outline-none font-medium cursor-pointer"
                 />
                 {dateFilter && (
                   <button
                     type="button"
                     onClick={() => setDateFilter('')}
-                    className="text-[10px] text-slate-400 hover:text-rose-500 font-bold px-1"
+                    className="text-[11px] text-slate-400 hover:text-rose-500 font-bold px-1 transition-colors"
                     title="Clear date filter"
                   >
                     ✕

@@ -19,9 +19,9 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
           {/* Main Content Area */}
-          <div className="flex-1 lg:pl-64 flex flex-col min-h-screen">
+          <div className="flex-1 lg:pl-64 flex flex-col min-h-screen w-full">
             <Header onToggleSidebar={() => setSidebarOpen(true)} />
-            <main className="flex-1 p-4 lg:p-6 w-full max-w-[1700px] mx-auto pb-32">
+            <main className="flex-1 p-3 sm:p-5 lg:p-6 w-full max-w-[1920px] mx-auto pb-32">
               {children}
             </main>
           </div>
