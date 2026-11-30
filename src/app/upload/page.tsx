@@ -69,6 +69,7 @@ export default function UploadLeadsPage() {
   } | null>(null);
 
   const [lastUploadedBatch, setLastUploadedBatch] = useState<LeadImportBatch | null>(null);
+  const [allowEventDuplicates, setAllowEventDuplicates] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadData = () => {
@@ -203,8 +204,13 @@ export default function UploadLeadsPage() {
 
     const agentUsers = users.filter((u) => u.role === 'agent');
 
+    // If user wants to reuse existing contacts for this new event, combine valid + duplicate rows
+    const rowsToImport = allowEventDuplicates
+      ? [...parsedResults.validRows, ...parsedResults.duplicateRows]
+      : parsedResults.validRows;
+
     // Create Lead objects
-    const newLeads: Lead[] = parsedResults.validRows.map((r, idx) => {
+    const newLeads: Lead[] = rowsToImport.map((r, idx) => {
       // Find assigned agent if specified in sheet or round-robin assign
       let agent = agentUsers.find(
         (u) => u.name.toLowerCase() === r.data.assigned_agent_name.toLowerCase()
@@ -787,6 +793,33 @@ export default function UploadLeadsPage() {
               </div>
             </div>
 
+            {parsedResults.duplicateRows.length > 0 && (
+              <div className="p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2.5">
+                  <Copy className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                  <div className="text-xs">
+                    <p className="font-bold text-amber-900 dark:text-amber-200">
+                      Found {parsedResults.duplicateRows.length} contacts already existing from previous events/lists
+                    </p>
+                    <p className="text-amber-700/80 dark:text-amber-300/80 text-[11px]">
+                      Re-importing these contacts assigns them to this new event campaign (<strong>{eventName.trim() || 'New Event'}</strong>) so your telecallers can call them for this event.
+                    </p>
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 cursor-pointer shrink-0 bg-white dark:bg-slate-900 px-3 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700">
+                  <input
+                    type="checkbox"
+                    checked={allowEventDuplicates}
+                    onChange={(e) => setAllowEventDuplicates(e.target.checked)}
+                    className="rounded text-amber-600 focus:ring-amber-500 w-4 h-4 cursor-pointer"
+                  />
+                  <span className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                    Include in this Event ({parsedResults.duplicateRows.length})
+                  </span>
+                </label>
+              </div>
+            )}
+
             <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
               <button
                 type="button"
@@ -800,7 +833,7 @@ export default function UploadLeadsPage() {
                 onClick={handleConfirmImport}
                 className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-all hover:scale-105"
               >
-                Confirm & Import {parsedResults.validRows.length} Leads
+                Confirm & Import {allowEventDuplicates ? (parsedResults.validRows.length + parsedResults.duplicateRows.length) : parsedResults.validRows.length} Leads
               </button>
             </div>
           </div>

@@ -54,6 +54,7 @@ export default function ReportsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [eventFilter, setEventFilter] = useState<string>('all');
+  const [dateFilter, setDateFilter] = useState<string>('');
   const [agentFilter, setAgentFilter] = useState<string>('all');
   const [matchedLeadOnly, setMatchedLeadOnly] = useState(false);
   const [isSyncingDb, setIsSyncingDb] = useState(false);
@@ -332,31 +333,59 @@ export default function ReportsPage() {
     if (label) batchEventMap.set(b.id, label);
   });
 
-  const phoneToEventMap = new Map<string, string>();
+  const phoneToEventsMap = new Map<string, Set<string>>();
+  const phoneToNameMap = new Map<string, string>();
   const leadsPhoneSet = new Set<string>();
   allLeads.forEach((l) => {
     const cleanPhone = (l.phone || '').replace(/\D/g, '').slice(-10);
     if (cleanPhone.length >= 7) {
       leadsPhoneSet.add(cleanPhone);
+      if (l.name && l.name.trim() && l.name.toLowerCase() !== 'unknown' && l.name.toLowerCase() !== 'customer') {
+        if (!phoneToNameMap.has(cleanPhone)) {
+          phoneToNameMap.set(cleanPhone, l.name.trim());
+        }
+      }
       const rawSource = (l.event_name || l.lead_source || '').trim();
       const isGeneric = ['import', 'google sheet sync', 'mobile carrier call', 'carrier call', ''].includes(rawSource.toLowerCase());
       const resolvedEvent = !isGeneric
         ? rawSource
         : (batchEventMap.get(l.batch_id) || 'Uploaded Leads');
-      if (!phoneToEventMap.has(cleanPhone) || !isGeneric) {
-        phoneToEventMap.set(cleanPhone, resolvedEvent);
+
+      if (!phoneToEventsMap.has(cleanPhone)) {
+        phoneToEventsMap.set(cleanPhone, new Set<string>());
+      }
+      if (resolvedEvent) {
+        phoneToEventsMap.get(cleanPhone)!.add(resolvedEvent);
       }
     }
   });
 
-  const getCallEventName = (call: CallAttempt): string => {
+  const getCallEventList = (call: CallAttempt): string[] => {
     const cleanPhone = (call.customer_number || '').replace(/\D/g, '').slice(-10);
-    return phoneToEventMap.get(cleanPhone) || 'Unassigned / Direct Call';
+    const evSet = phoneToEventsMap.get(cleanPhone);
+    if (evSet && evSet.size > 0) {
+      return Array.from(evSet);
+    }
+    return ['Unassigned / Direct Call'];
   };
 
-  const uniqueEvents = Array.from(
-    new Set(callAttempts.map((a) => getCallEventName(a)))
-  ).sort((a, b) => {
+  const getCallEventName = (call: CallAttempt): string => {
+    return getCallEventList(call).join(', ');
+  };
+
+  const getCallCustomerName = (call: CallAttempt): string => {
+    if (call.customer_name && call.customer_name.trim() && call.customer_name.toLowerCase() !== 'customer' && call.customer_name.toLowerCase() !== 'unknown') {
+      return call.customer_name.trim();
+    }
+    const cleanPhone = (call.customer_number || '').replace(/\D/g, '').slice(-10);
+    return phoneToNameMap.get(cleanPhone) || call.customer_name || 'Customer';
+  };
+
+  const allAvailableEvents = new Set<string>();
+  callAttempts.forEach((a) => {
+    getCallEventList(a).forEach((ev) => allAvailableEvents.add(ev));
+  });
+  const uniqueEvents = Array.from(allAvailableEvents).sort((a, b) => {
     if (a === 'Unassigned / Direct Call') return 1;
     if (b === 'Unassigned / Direct Call') return -1;
     return a.localeCompare(b);
@@ -368,8 +397,22 @@ export default function ReportsPage() {
 
   const filteredAttempts = callAttempts.filter((a) => {
     if (statusFilter !== 'all' && a.status !== statusFilter) return false;
-    if (eventFilter !== 'all' && getCallEventName(a) !== eventFilter) return false;
+    if (eventFilter !== 'all') {
+      const evList = getCallEventList(a);
+      if (!evList.includes(eventFilter)) return false;
+    }
     if (agentFilter !== 'all' && (a.agent_name || "sarthak's F16").trim() !== agentFilter) return false;
+
+    // Date Filter (YYYY-MM-DD from Call Start Time)
+    if (dateFilter) {
+      try {
+        const callDate = new Date(a.start_time);
+        if (!isNaN(callDate.getTime())) {
+          const callDateStr = callDate.toISOString().slice(0, 10);
+          if (callDateStr !== dateFilter) return false;
+        }
+      } catch (e) {}
+    }
 
     // Matched with Uploaded Database Filter
     if (matchedLeadOnly) {
@@ -381,13 +424,20 @@ export default function ReportsPage() {
 
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
-      const matchName = (a.customer_name || '').toLowerCase().includes(q);
+      const matchName = (getCallCustomerName(a) || a.customer_name || '').toLowerCase().includes(q);
       const matchPhone = (a.customer_number || '').includes(q);
       const matchAgent = (a.agent_name || '').toLowerCase().includes(q);
       const matchEvent = getCallEventName(a).toLowerCase().includes(q);
       if (!matchName && !matchPhone && !matchAgent && !matchEvent) return false;
     }
     return true;
+  }).sort((a, b) => {
+    // Latest on top: Sort descending by start_time
+    const timeA = new Date(a.start_time).getTime() || 0;
+    const timeB = new Date(b.start_time).getTime() || 0;
+    if (timeB !== timeA) return timeB - timeA;
+    // Tie-breaker: sheet_row descending
+    return (b.sheet_row || 0) - (a.sheet_row || 0);
   });
 
   const totalFilteredCalls = filteredAttempts.length;
@@ -406,7 +456,7 @@ export default function ReportsPage() {
   };
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-6 pb-12 w-full max-w-none">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -484,7 +534,7 @@ export default function ReportsPage() {
 
       {/* VIEW 1: CONSOLIDATED EXCEL SPREADSHEET VIEW */}
       {activeView === 'excel_ledger' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4 w-full">
           {/* Spreadsheet Header Toolbar */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
             <div>
@@ -578,6 +628,27 @@ export default function ReportsPage() {
                 ))}
               </select>
 
+              {/* EVENT DATE FILTER */}
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700" title="Filter calls by Event Date (YYYY-MM-DD)">
+                <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                <input
+                  type="date"
+                  value={dateFilter}
+                  onChange={(e) => setDateFilter(e.target.value)}
+                  className="bg-transparent text-xs text-slate-700 dark:text-slate-300 focus:outline-none font-medium cursor-pointer"
+                />
+                {dateFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setDateFilter('')}
+                    className="text-[10px] text-slate-400 hover:text-rose-500 font-bold px-1"
+                    title="Clear date filter"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
               {/* AGENT-WISE FILTER */}
               <select
                 value={agentFilter}
@@ -634,6 +705,7 @@ export default function ReportsPage() {
                   filteredAttempts.map((call, idx) => {
                     const isConnected = call.status === 'connected';
                     const callEvent = getCallEventName(call);
+                    const callCustomerName = getCallCustomerName(call);
                     return (
                       <tr
                         key={call.id || idx}
@@ -656,21 +728,26 @@ export default function ReportsPage() {
                           })}
                         </td>
                         <td className="px-4 py-3 font-bold text-slate-900 dark:text-white">
-                          {call.customer_name || 'Customer'}
+                          {callCustomerName}
                         </td>
                         <td className="px-4 py-3 font-mono text-slate-700 dark:text-slate-300 font-semibold">
                           {call.customer_number}
                         </td>
                         <td className="px-4 py-3">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold ${
-                              callEvent === 'Unassigned / Direct Call'
-                                ? 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                                : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                            }`}
-                          >
-                            {callEvent}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1 max-w-xs">
+                            {getCallEventList(call).map((evName, evIdx) => (
+                              <span
+                                key={evIdx}
+                                className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold whitespace-nowrap ${
+                                  evName === 'Unassigned / Direct Call'
+                                    ? 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                                    : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200/50 dark:border-indigo-900/50'
+                                }`}
+                              >
+                                {evName}
+                              </span>
+                            ))}
+                          </div>
                         </td>
                         <td className="px-4 py-3 font-mono font-bold text-emerald-600 dark:text-emerald-400">
                           {formatDurationStr(call.connected_duration || 0)}
