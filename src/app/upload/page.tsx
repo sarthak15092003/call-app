@@ -70,6 +70,10 @@ export default function UploadLeadsPage() {
 
   const [lastUploadedBatch, setLastUploadedBatch] = useState<LeadImportBatch | null>(null);
   const [allowEventDuplicates, setAllowEventDuplicates] = useState(true);
+  const [previousEventStats, setPreviousEventStats] = useState<{
+    totalUsedInPrevEvents: number;
+    eventCounts: Record<string, number>;
+  }>({ totalUsedInPrevEvents: 0, eventCounts: {} });
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadData = () => {
@@ -180,7 +184,36 @@ export default function UploadLeadsPage() {
       const existingLeads = crmStore.getLeads();
       const existingPhones = new Set(existingLeads.map((l) => l.phone));
 
+      // Map each existing phone number to its previous event names
+      const phoneToEventsMap = new Map<string, Set<string>>();
+      existingLeads.forEach((l) => {
+        const p = l.phone;
+        const ev = (l.event_name || l.lead_source || 'Previous Event').trim();
+        if (p) {
+          if (!phoneToEventsMap.has(p)) {
+            phoneToEventsMap.set(p, new Set());
+          }
+          if (ev) phoneToEventsMap.get(p)!.add(ev);
+        }
+      });
+
       const results = await parseExcelBuffer(fileBuffer, fileType, mapping, existingPhones);
+
+      // Compute which previous events these duplicate numbers were used in
+      const eventCounts: Record<string, number> = {};
+      let totalUsedInPrevEvents = 0;
+      results.duplicateRows.forEach((r) => {
+        const phone = r.data.phone;
+        const prevEvents = phoneToEventsMap.get(phone);
+        if (prevEvents && prevEvents.size > 0) {
+          totalUsedInPrevEvents++;
+          prevEvents.forEach((evName) => {
+            eventCounts[evName] = (eventCounts[evName] || 0) + 1;
+          });
+        }
+      });
+      setPreviousEventStats({ totalUsedInPrevEvents, eventCounts });
+
       setParsedResults({
         validRows: results.validRows,
         invalidRows: results.invalidRows,
@@ -794,29 +827,50 @@ export default function UploadLeadsPage() {
             </div>
 
             {parsedResults.duplicateRows.length > 0 && (
-              <div className="p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-2.5">
-                  <Copy className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                  <div className="text-xs">
-                    <p className="font-bold text-amber-900 dark:text-amber-200">
-                      Found {parsedResults.duplicateRows.length} contacts already existing from previous events/lists
-                    </p>
-                    <p className="text-amber-700/80 dark:text-amber-300/80 text-[11px]">
-                      Re-importing these contacts assigns them to this new event campaign (<strong>{eventName.trim() || 'New Event'}</strong>) so your telecallers can call them for this event.
-                    </p>
+              <div className="p-4 rounded-xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <Copy className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <div className="text-xs">
+                      <p className="font-bold text-amber-900 dark:text-amber-200">
+                        Found {parsedResults.duplicateRows.length} phone numbers used in previous event databases
+                      </p>
+                      <p className="text-amber-700/80 dark:text-amber-300/80 text-[11px] mt-0.5">
+                        These contacts were already called or imported in past campaigns. You can re-assign them to <strong>{eventName.trim() || 'this Event'}</strong> to call them again for this event.
+                      </p>
+                    </div>
                   </div>
+                  <label className="flex items-center gap-2 cursor-pointer shrink-0 bg-white dark:bg-slate-900 px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-700 shadow-sm">
+                    <input
+                      type="checkbox"
+                      checked={allowEventDuplicates}
+                      onChange={(e) => setAllowEventDuplicates(e.target.checked)}
+                      className="rounded text-amber-600 focus:ring-amber-500 w-4 h-4 cursor-pointer"
+                    />
+                    <span className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                      Include in this Event ({parsedResults.duplicateRows.length})
+                    </span>
+                  </label>
                 </div>
-                <label className="flex items-center gap-2 cursor-pointer shrink-0 bg-white dark:bg-slate-900 px-3 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700">
-                  <input
-                    type="checkbox"
-                    checked={allowEventDuplicates}
-                    onChange={(e) => setAllowEventDuplicates(e.target.checked)}
-                    className="rounded text-amber-600 focus:ring-amber-500 w-4 h-4 cursor-pointer"
-                  />
-                  <span className="text-xs font-bold text-amber-900 dark:text-amber-200">
-                    Include in this Event ({parsedResults.duplicateRows.length})
-                  </span>
-                </label>
+
+                {/* Event-by-Event Breakdown */}
+                {Object.keys(previousEventStats.eventCounts).length > 0 && (
+                  <div className="pt-2.5 border-t border-amber-200/60 dark:border-amber-800/60">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                      Breakdown by Previous Event / Database:
+                    </span>
+                    <div className="flex flex-wrap gap-2 mt-1.5">
+                      {Object.entries(previousEventStats.eventCounts).map(([evName, count]) => (
+                        <span
+                          key={evName}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/80 text-[11px] font-medium text-amber-900 dark:text-amber-200 shadow-2xs"
+                        >
+                          <span className="font-bold text-amber-700 dark:text-amber-400">{count}</span> numbers from <strong>{evName}</strong>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
