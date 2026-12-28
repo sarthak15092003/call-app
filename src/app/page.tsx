@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { crmStore } from '@/lib/store';
+import { formatIstTime, getIstHour, toIstDateKey } from '@/lib/timezone';
 import { Lead, CallAttempt, LeadImportBatch, User } from '@/types';
 import { useCall } from '@/components/calling/CallContext';
 import {
@@ -113,9 +114,8 @@ export default function DashboardPage() {
     .filter((a) => {
       if (selectedAgent !== 'all' && a.agent_id !== selectedAgent) return false;
       if (dateFilter !== 'all') {
-        const todayLocal = new Date().toLocaleDateString('en-CA');
-        const callLocal = new Date(a.start_time);
-        const callDateStr = !isNaN(callLocal.getTime()) ? callLocal.toLocaleDateString('en-CA') : a.start_time.slice(0, 10);
+        const todayLocal = toIstDateKey(Date.now());
+        const callDateStr = toIstDateKey(a.start_time) || a.start_time.slice(0, 10);
         if (dateFilter === 'today' && callDateStr !== todayLocal) return false;
       }
       return true;
@@ -164,8 +164,7 @@ export default function DashboardPage() {
   const hourlyData = ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00'].map((hour) => {
     const hourNum = parseInt(hour.slice(0, 2), 10);
     const inHour = filteredAttempts.filter((a) => {
-      const d = new Date(a.start_time);
-      return !isNaN(d.getTime()) && d.getHours() === hourNum;
+      return getIstHour(a.start_time) === hourNum;
     });
     return {
       hour,
@@ -618,7 +617,7 @@ export default function DashboardPage() {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-slate-400 font-mono text-[11px]">
-                    {new Date(attempt.start_time).toLocaleTimeString()}
+                    {formatIstTime(attempt.start_time)}
                   </td>
                   <td className="px-4 py-3 text-right">
                     <button

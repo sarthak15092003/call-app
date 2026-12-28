@@ -13,6 +13,7 @@ import {
   CallStatus,
   InterestStatus,
 } from '@/types';
+import { parseSheetTimestampMs, toIstDateKey } from './timezone';
 
 // Production real user
 export const INITIAL_USERS: User[] = [
@@ -693,9 +694,9 @@ class CRMStore {
       const agentName = String(sc.agentName || '').trim() || 'Agent';
       const agentId = sc.agentId || ('usr_' + agentName.toLowerCase().replace(/[^a-z0-9]/g, '_'));
 
-      const parsedDate = new Date(sc.timestamp);
-      const isoTime = !isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : sc.timestamp;
-      const attemptId = sc.id || `call_sheet_${Date.parse(sc.timestamp) || Date.now()}_${idx}`;
+      const parsedMs = parseSheetTimestampMs(sc.timestamp);
+      const isoTime = !isNaN(parsedMs) ? new Date(parsedMs).toISOString() : sc.timestamp;
+      const attemptId = sc.id || `call_sheet_${!isNaN(parsedMs) ? parsedMs : Date.now()}_${idx}`;
       const sheetRow = sc.sheetRow || (idx + 2);
       const cleanPhone = String(sc.customerNumber || '').replace(/\D/g, '').slice(-10);
       const preservedDisp =
@@ -793,7 +794,7 @@ class CRMStore {
         return (a.sheetRow || 0) - (b.sheetRow || 0);
       });
       const latestCall = sortedCalls[sortedCalls.length - 1];
-      const latestDateKey = latestCall.timestamp ? new Date(latestCall.timestamp).toLocaleDateString('en-CA') : '';
+      const latestDateKey = latestCall.timestamp ? toIstDateKey(latestCall.timestamp) : '';
       const callerName = sortedCalls.find((c) => c.customerName && c.customerName !== 'Unknown' && !c.customerName.startsWith('Customer ('))?.customerName || latestCall.customerName || `Customer (${latestCall.customerNumber})`;
       const agentName = String(latestCall.agentName || '').trim() || 'Agent';
       const agentId = latestCall.agentId || ('usr_' + agentName.toLowerCase().replace(/[^a-z0-9]/g, '_'));
@@ -803,13 +804,12 @@ class CRMStore {
         .find((c) => {
           if (!c.disposition) return false;
           if (!latestDateKey) return true;
-          const d = new Date(c.timestamp);
-          return !isNaN(d.getTime()) && d.toLocaleDateString('en-CA') === latestDateKey;
+          return toIstDateKey(c.timestamp) === latestDateKey;
         })?.disposition;
 
       if (leadsMap.has(phone)) {
         const existing = leadsMap.get(phone)!;
-        const existingDateKey = existing.last_call_at ? new Date(existing.last_call_at).toLocaleDateString('en-CA') : '';
+        const existingDateKey = existing.last_call_at ? toIstDateKey(existing.last_call_at) : '';
         const sameLatestDate = Boolean(latestDateKey && existingDateKey && latestDateKey === existingDateKey);
         const resolvedInterest = latestDisp
           ? (latestDisp as InterestStatus)

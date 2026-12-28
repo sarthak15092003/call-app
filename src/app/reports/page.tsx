@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { crmStore } from '@/lib/store';
 import { getDispositionBadgeClass } from '@/lib/dispositions';
+import { formatIstDateTime, toIstDateKey } from '@/lib/timezone';
 import { DailyReport, CallAttempt, Lead } from '@/types';
 import { generateDailyReportPDF, generateDailyReportExcel } from '@/lib/reports';
 import {
@@ -112,12 +113,12 @@ export default function ReportsPage() {
 
       // Also keep Lead interest_status synced if this call is from the lead's latest call date
       const cleanPhone = (call.customer_number || '').replace(/\D/g, '').slice(-10);
-      const callDateKey = call.start_time ? new Date(call.start_time).toLocaleDateString('en-CA') : '';
+      const callDateKey = call.start_time ? toIstDateKey(call.start_time) : '';
       const matchedLead = crmStore.getLeads().find(
         (l) => (l.phone || '').replace(/\D/g, '').slice(-10) === cleanPhone
       );
       if (matchedLead) {
-        const leadDateKey = matchedLead.last_call_at ? new Date(matchedLead.last_call_at).toLocaleDateString('en-CA') : '';
+        const leadDateKey = matchedLead.last_call_at ? toIstDateKey(matchedLead.last_call_at) : '';
         if (!leadDateKey || callDateKey >= leadDateKey) {
           crmStore.updateLead(matchedLead.id, { interest_status: chosenDisp as any });
         }
@@ -281,7 +282,7 @@ export default function ReportsPage() {
     const headers = ['Row #', 'Date & Time', 'Customer Name', 'Phone Number', 'Event', 'Duration (s)', 'Status', 'Agent Name', 'Disposition', 'Call ID'];
     const rows = filteredAttempts.map((a, idx) => [
       idx + 1,
-      `"${new Date(a.start_time).toLocaleString()}"`,
+      `"${formatIstDateTime(a.start_time)}"`,
       `"${(a.customer_name || 'Customer').replace(/"/g, '""')}"`,
       `"${a.customer_number}"`,
       `"${getCallEventName(a).replace(/"/g, '""')}"`,
@@ -423,15 +424,12 @@ export default function ReportsPage() {
     }
     if (agentFilter !== 'all' && (a.agent_name || "sarthak's F16").trim() !== agentFilter) return false;
 
-    // Event Date Filter (Matches either call start_time date or sheet lead upload date)
+    // Event Date Filter (Matches either call start_time date in IST or sheet lead upload date)
     if (dateFilter) {
       let matches = false;
       try {
-        const callDate = new Date(a.start_time);
-        if (!isNaN(callDate.getTime())) {
-          if (callDate.toISOString().slice(0, 10) === dateFilter) {
-            matches = true;
-          }
+        if (toIstDateKey(a.start_time) === dateFilter) {
+          matches = true;
         }
       } catch (e) {}
 
@@ -752,15 +750,19 @@ export default function ReportsPage() {
                           {idx + 1}
                         </td>
                         <td className="px-4 py-3 font-mono text-slate-600 dark:text-slate-300 text-[11px]">
-                          {new Date(call.start_time).toLocaleString('en-IN', {
-                            day: '2-digit',
-                            month: 'short',
-                            year: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                            second: '2-digit',
-                            hour12: true,
-                          })}
+                          {formatIstDateTime(
+                            call.start_time,
+                            {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              second: '2-digit',
+                              hour12: true,
+                            },
+                            'en-IN'
+                          )}
                         </td>
                         <td className="px-4 py-3 font-bold text-slate-900 dark:text-white">
                           {callCustomerName}

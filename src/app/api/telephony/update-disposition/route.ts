@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { toIstDateKey } from '@/lib/timezone';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,12 +55,9 @@ async function findFinalLogRowsByDatePhone(phone: string, callDate: string): Pro
       const rowPhone = String(cols[phIdx] || '').replace(/\D/g, '').slice(-10);
       if (rowPhone !== cleanPhone) continue;
 
-      const parsed = Date.parse(String(cols[tsIdx] || ''));
-      if (!isNaN(parsed)) {
-        const rowDate = new Date(parsed).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-        if (rowDate === callDate) {
-          matchedRows.push(i + 1); // 1-based Google Sheet row number
-        }
+      const rowDate = toIstDateKey(String(cols[tsIdx] || ''));
+      if (rowDate && rowDate === callDate) {
+        matchedRows.push(i + 1); // 1-based Google Sheet row number
       }
     }
     return matchedRows;

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { crmStore } from '@/lib/store';
 import { getDispositionBadgeClass, getDispositionDotClass } from '@/lib/dispositions';
+import { formatIstDateTime } from '@/lib/timezone';
 import { Lead, User, CallAttempt } from '@/types';
 import { useCall } from '@/components/calling/CallContext';
 import {
@@ -321,7 +322,7 @@ export default function MyCallsPage() {
                       </div>
                       <div className="text-[10px] text-slate-400 font-mono mt-0.5">
                         {lead.last_call_at
-                          ? new Date(lead.last_call_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
+                          ? formatIstDateTime(lead.last_call_at, { dateStyle: 'short', timeStyle: 'short' })
                           : 'Never called'}
                       </div>
                     </td>
@@ -356,7 +357,7 @@ export default function MyCallsPage() {
                       {lead.next_followup_at ? (
                         <div className="text-indigo-600 dark:text-indigo-400 font-semibold font-mono text-[11px] flex items-center gap-1">
                           <Calendar className="w-3.5 h-3.5" />
-                          <span>{new Date(lead.next_followup_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span>
+                          <span>{formatIstDateTime(lead.next_followup_at, { dateStyle: 'short', timeStyle: 'short' })}</span>
                         </div>
                       ) : (
                         <span className="text-slate-400 text-[11px]">—</span>

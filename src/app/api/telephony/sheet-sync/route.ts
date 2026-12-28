@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { parseSheetTimestampMs, toIstDateKey } from '@/lib/timezone';
 
 export const dynamic = 'force-dynamic';
 
@@ -127,11 +128,6 @@ export async function GET(req: NextRequest) {
     // Also fetch Final Log sheet dispositions in parallel so tags persist date-wise across browsers/devices
     const finalLogDispByRowPhone = new Map<string, string>();
     const finalLogDispByDatePhone = new Map<string, string>();
-    const toIstDateKey = (tsRaw: string): string => {
-      const parsed = Date.parse(tsRaw);
-      if (isNaN(parsed)) return '';
-      return new Date(parsed).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-    };
     try {
       const finalRes = await fetch(FINAL_LOG_SHEET_CSV_URL, {
         cache: 'no-store',
@@ -206,7 +202,7 @@ export async function GET(req: NextRequest) {
         status = 'failed';
       }
 
-      const parsedTs = Date.parse(timestamp);
+      const parsedTs = parseSheetTimestampMs(timestamp);
       const stableTs = !isNaN(parsedTs) ? parsedTs : 0;
       const stableIsoTimestamp = !isNaN(parsedTs) ? new Date(parsedTs).toISOString() : timestamp;
       const sheetRowNum = rowIndex + 2; // 1-based index (Header is row 1, data starts row 2)

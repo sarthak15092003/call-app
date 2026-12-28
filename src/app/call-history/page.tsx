@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { crmStore } from '@/lib/store';
+import { formatIstDateTime } from '@/lib/timezone';
 import { CallAttempt, User } from '@/types';
 import {
   History,
@@ -226,7 +227,7 @@ export default function CallHistoryPage() {
                         </td>
 
                         <td className="px-4 py-3.5 font-mono text-slate-400 text-[11px]">
-                          {new Date(attempt.start_time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
+                          {formatIstDateTime(attempt.start_time, { dateStyle: 'short', timeStyle: 'short' })}
                         </td>
 
                         <td className="px-4 py-3.5 text-right">

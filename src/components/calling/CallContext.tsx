@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { Lead, CallAttempt, CallStatus, InterestStatus } from '@/types';
 import { crmStore } from '@/lib/store';
+import { toIstDateKey } from '@/lib/timezone';
 
 interface CallContextType {
   activeCall: {
@@ -376,11 +377,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       followup_priority: priority,
     });
 
-    // Determine target date (IST / local YYYY-MM-DD) so duplicate numbers update ONLY on that date in Excel
+    // Determine target date (IST YYYY-MM-DD) so duplicate numbers update ONLY on that date in Excel
     const toLocalDateStr = (iso?: string) => {
       if (!iso) return '';
-      const d = new Date(iso);
-      return !isNaN(d.getTime()) ? d.toLocaleDateString('en-CA') : iso.slice(0, 10);
+      return toIstDateKey(iso) || iso.slice(0, 10);
     };
 
     const targetDateStr = toLocalDateStr(dispositionCall.attempt.start_time || dispositionCall.lead.last_call_at || new Date().toISOString());

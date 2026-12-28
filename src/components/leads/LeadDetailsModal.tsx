@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Lead, CallAttempt } from '@/types';
 import { crmStore } from '@/lib/store';
 import { getDispositionBadgeClass, getDispositionDotClass } from '@/lib/dispositions';
+import { formatIstDateTime } from '@/lib/timezone';
 import { useCall } from '@/components/calling/CallContext';
 import {
   X,
@@ -255,7 +256,7 @@ export const LeadDetailsModal: React.FC<LeadDetailsModalProps> = ({ leadId, onCl
                           {attempt.status}
                         </span>
                         <span className="text-slate-500 font-mono">
-                          {new Date(attempt.start_time).toLocaleString()}
+                          {formatIstDateTime(attempt.start_time)}
                         </span>
                       </div>
 
