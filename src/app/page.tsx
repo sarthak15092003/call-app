@@ -52,6 +52,19 @@ const STATUS_COLORS: Record<string, string> = {
   Undecided: '#94a3b8', // slate-400
 };
 
+const CHART_TOOLTIP_PROPS = {
+  contentStyle: {
+    backgroundColor: '#ffffff',
+    borderColor: '#cbd5e1',
+    borderRadius: '12px',
+    fontSize: '12px',
+    color: '#0f172a',
+    boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.15)',
+  },
+  itemStyle: { color: '#0f172a', fontWeight: 600 },
+  labelStyle: { color: '#334155', fontWeight: 700, marginBottom: '2px' },
+};
+
 export default function DashboardPage() {
   const { startCall, syncSheetNow, isSyncingSheet, lastSheetSyncAt } = useCall();
   const [currentUser, setCurrentUser] = useState<User>(crmStore.getCurrentUser());
@@ -445,7 +458,7 @@ export default function DashboardPage() {
                 <XAxis dataKey="hour" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip
-                  contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px', fontSize: '12px' }}
+                  {...CHART_TOOLTIP_PROPS}
                 />
                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
                 <Bar dataKey="attempts" name="Call Attempts" fill="#6366f1" radius={[4, 4, 0, 0]} />
@@ -470,7 +483,7 @@ export default function DashboardPage() {
                 <XAxis dataKey="day" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip
-                  contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px', fontSize: '12px' }}
+                  {...CHART_TOOLTIP_PROPS}
                 />
                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
                 <Line type="monotone" dataKey="calls" name="Total Calls" stroke="#6366f1" strokeWidth={2.5} dot={{ r: 3 }} />
@@ -496,7 +509,7 @@ export default function DashboardPage() {
                 <XAxis dataKey="name" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip
-                  contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px', fontSize: '12px' }}
+                  {...CHART_TOOLTIP_PROPS}
                 />
                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
                 <Bar dataKey="attempts" name="Calls Attempted" fill="#38bdf8" radius={[4, 4, 0, 0]} />
@@ -532,7 +545,7 @@ export default function DashboardPage() {
                   ))}
                 </Pie>
                 <Tooltip
-                  contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px', fontSize: '12px' }}
+                  {...CHART_TOOLTIP_PROPS}
                 />
                 <Legend wrapperStyle={{ fontSize: '10px', paddingTop: '6px' }} />
               </PieChart>

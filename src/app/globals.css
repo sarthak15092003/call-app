@@ -53,3 +53,12 @@ body {
 .animate-call-wave-3 { animation: callWave 1.1s ease-in-out infinite 0.4s; }
 .animate-call-wave-4 { animation: callWave 1.1s ease-in-out infinite 0.15s; }
 .animate-call-wave-5 { animation: callWave 1.1s ease-in-out infinite 0.3s; }
+
+/* Remove browser black SVG focus outline when hovering/clicking Recharts slices & bars */
+.recharts-wrapper,
+.recharts-wrapper *,
+.recharts-surface,
+.recharts-sector,
+.recharts-layer {
+  outline: none !important;
+}
