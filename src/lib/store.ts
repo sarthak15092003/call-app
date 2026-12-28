@@ -793,16 +793,29 @@ class CRMStore {
         return (a.sheetRow || 0) - (b.sheetRow || 0);
       });
       const latestCall = sortedCalls[sortedCalls.length - 1];
+      const latestDateKey = latestCall.timestamp ? new Date(latestCall.timestamp).toLocaleDateString('en-CA') : '';
       const callerName = sortedCalls.find((c) => c.customerName && c.customerName !== 'Unknown' && !c.customerName.startsWith('Customer ('))?.customerName || latestCall.customerName || `Customer (${latestCall.customerNumber})`;
       const agentName = String(latestCall.agentName || '').trim() || 'Agent';
       const agentId = latestCall.agentId || ('usr_' + agentName.toLowerCase().replace(/[^a-z0-9]/g, '_'));
-      const latestDisp = [...sortedCalls].reverse().find((c) => c.disposition)?.disposition;
+      // Date-wise disposition: take disposition only from calls on the latest call date
+      const latestDisp = [...sortedCalls]
+        .reverse()
+        .find((c) => {
+          if (!c.disposition) return false;
+          if (!latestDateKey) return true;
+          const d = new Date(c.timestamp);
+          return !isNaN(d.getTime()) && d.toLocaleDateString('en-CA') === latestDateKey;
+        })?.disposition;
 
       if (leadsMap.has(phone)) {
         const existing = leadsMap.get(phone)!;
-        // Prefer latest Disposition from shared Excel sheet so all devices stay in sync
-        const resolvedInterest =
-          (latestDisp as InterestStatus) || existing.interest_status || 'Undecided';
+        const existingDateKey = existing.last_call_at ? new Date(existing.last_call_at).toLocaleDateString('en-CA') : '';
+        const sameLatestDate = Boolean(latestDateKey && existingDateKey && latestDateKey === existingDateKey);
+        const resolvedInterest = latestDisp
+          ? (latestDisp as InterestStatus)
+          : sameLatestDate
+          ? (existing.interest_status || 'Undecided')
+          : 'Undecided';
 
         leadsMap.set(phone, {
           ...existing,

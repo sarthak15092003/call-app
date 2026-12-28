@@ -288,28 +288,36 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const openDispositionForLead = (lead: Lead) => {
     const cleanPhone = (lead.phone || '').replace(/\D/g, '').slice(-10);
     const attempts = crmStore.getCallAttempts();
-    const latestAttempt =
-      attempts.find(
+    const matchingAttempts = attempts
+      .filter(
         (a) =>
           a.lead_id === lead.id ||
           (cleanPhone.length >= 7 && (a.customer_number || '').replace(/\D/g, '').endsWith(cleanPhone))
-      ) || {
-        id: `call_manual_${Date.now()}`,
-        lead_id: lead.id,
-        customer_name: lead.name,
-        customer_number: lead.phone,
-        agent_id: lead.assigned_agent_id || crmStore.getCurrentUser().id,
-        agent_name: lead.assigned_agent_name || crmStore.getCurrentUser().name,
-        agent_number: '',
-        provider: 'mobile_sim' as const,
-        provider_call_id: `MANUAL-${Date.now()}`,
-        status: (lead.last_call_status && lead.last_call_status !== 'never_called' ? lead.last_call_status : 'connected') as CallStatus,
-        start_time: lead.last_call_at || new Date().toISOString(),
-        ringing_duration: 0,
-        connected_duration: lead.total_connected_duration || 0,
-        is_demo: false,
-        created_at: new Date().toISOString(),
-      };
+      )
+      .sort((a, b) => {
+        const tA = Date.parse(a.start_time || '') || 0;
+        const tB = Date.parse(b.start_time || '') || 0;
+        if (tB !== tA) return tB - tA;
+        return (b.sheet_row || 0) - (a.sheet_row || 0);
+      });
+
+    const latestAttempt = matchingAttempts[0] || {
+      id: `call_manual_${Date.now()}`,
+      lead_id: lead.id,
+      customer_name: lead.name,
+      customer_number: lead.phone,
+      agent_id: lead.assigned_agent_id || crmStore.getCurrentUser().id,
+      agent_name: lead.assigned_agent_name || crmStore.getCurrentUser().name,
+      agent_number: '',
+      provider: 'mobile_sim' as const,
+      provider_call_id: `MANUAL-${Date.now()}`,
+      status: (lead.last_call_status && lead.last_call_status !== 'never_called' ? lead.last_call_status : 'connected') as CallStatus,
+      start_time: lead.last_call_at || new Date().toISOString(),
+      ringing_duration: 0,
+      connected_duration: lead.total_connected_duration || 0,
+      is_demo: false,
+      created_at: new Date().toISOString(),
+    };
 
     setDispositionCall({
       lead,
@@ -341,7 +349,40 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       followup_priority: priority,
     });
 
-    // Also update matching CallAttempt disposition & sync to Google Sheets in background
+    // Determine target date (IST / local YYYY-MM-DD) so duplicate numbers update ONLY on that date in Excel
+    const toLocalDateStr = (iso?: string) => {
+      if (!iso) return '';
+      const d = new Date(iso);
+      return !isNaN(d.getTime()) ? d.toLocaleDateString('en-CA') : iso.slice(0, 10);
+    };
+
+    const targetDateStr = toLocalDateStr(dispositionCall.attempt.start_time || dispositionCall.lead.last_call_at || new Date().toISOString());
+    const cleanPhone = (dispositionCall.lead.phone || '').replace(/\D/g, '').slice(-10);
+    const allAttempts = crmStore.getCallAttempts();
+
+    // Match all Excel sheet rows for this phone number on the SAME date (fallback to exact attempt row)
+    const sameDateAttempts = allAttempts.filter((a) => {
+      const aPhone = (a.customer_number || '').replace(/\D/g, '').slice(-10);
+      if (!cleanPhone || aPhone !== cleanPhone) return false;
+      return toLocalDateStr(a.start_time) === targetDateStr;
+    });
+
+    const rowsToUpdate = new Set<number>();
+    if (dispositionCall.attempt.sheet_row) {
+      rowsToUpdate.add(dispositionCall.attempt.sheet_row);
+    }
+
+    for (const a of sameDateAttempts) {
+      try {
+        crmStore.updateCallAttempt(a.id, { disposition: status });
+      } catch {
+        // ignore
+      }
+      if (a.sheet_row) {
+        rowsToUpdate.add(a.sheet_row);
+      }
+    }
+
     const attemptId = dispositionCall.attempt.id;
     try {
       crmStore.updateCallAttempt(attemptId, { disposition: status });
@@ -349,16 +390,38 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Manual placeholder attempt may not be stored in callAttempts
     }
 
-    fetch('/api/telephony/update-disposition', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    // Sync each matching sheetRow on that specific date to Google Apps Script & API
+    const rowList = rowsToUpdate.size > 0 ? Array.from(rowsToUpdate) : [dispositionCall.attempt.sheet_row];
+    for (const rowNum of rowList) {
+      const dispBody = JSON.stringify({
+        action: 'UPDATE_DISPOSITION',
         phone: dispositionCall.lead.phone,
-        sheetRow: dispositionCall.attempt.sheet_row,
+        row: rowNum,
+        callDate: targetDateStr,
         disposition: status,
         callId: attemptId,
-      }),
-    }).catch(() => {});
+      });
+
+      // Direct optimistic POST to Call Log Apps Script (exact row) + API route for Final Log date-wise row lookup
+      fetch('https://script.google.com/macros/s/AKfycbwkV3ZgXda-H1q0tNDKH6iUKmErjnlps1jHIDsEfpDIyNW6CjfjGBH7hTpjigC3wG3oMg/exec', {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'application/json' },
+        body: dispBody,
+      }).catch(() => {});
+
+      fetch('/api/telephony/update-disposition', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: dispositionCall.lead.phone,
+          sheetRow: rowNum,
+          callDate: targetDateStr,
+          disposition: status,
+          callId: attemptId,
+        }),
+      }).catch(() => {});
+    }
 
     setDispositionCall(null);
   };

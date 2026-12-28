@@ -124,9 +124,14 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Also fetch Final Log sheet dispositions in parallel so tags persist across browsers/devices
+    // Also fetch Final Log sheet dispositions in parallel so tags persist date-wise across browsers/devices
     const finalLogDispByRowPhone = new Map<string, string>();
-    const finalLogDispByPhone = new Map<string, string>();
+    const finalLogDispByDatePhone = new Map<string, string>();
+    const toIstDateKey = (tsRaw: string): string => {
+      const parsed = Date.parse(tsRaw);
+      if (isNaN(parsed)) return '';
+      return new Date(parsed).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    };
     try {
       const finalRes = await fetch(FINAL_LOG_SHEET_CSV_URL, {
         cache: 'no-store',
@@ -148,9 +153,12 @@ export async function GET(req: NextRequest) {
             }
             const disp = String(rowObj['Disposition'] || rowObj['disposition'] || '').trim();
             const ph = String(rowObj['Phone Number'] || '').replace(/\D/g, '').slice(-10);
+            const dateKey = toIstDateKey(String(rowObj['Timestamp'] || rowObj['timestamp'] || ''));
             if (disp && ph) {
               finalLogDispByRowPhone.set(`${i + 1}_${ph}`, disp);
-              finalLogDispByPhone.set(ph, disp);
+              if (dateKey) {
+                finalLogDispByDatePhone.set(`${dateKey}_${ph}`, disp);
+              }
             }
           }
         }
@@ -204,7 +212,8 @@ export async function GET(req: NextRequest) {
       const sheetRowNum = rowIndex + 2; // 1-based index (Header is row 1, data starts row 2)
       const agentId = 'usr_' + agentName.toLowerCase().replace(/[^a-z0-9]/g, '_');
 
-      // Check for Disposition / Status column (Column G, or key 'Disposition'/'Status')
+      // Check for Disposition / Status column date-wise (Column G, or key 'Disposition'/'Status')
+      const callDateKey = toIstDateKey(timestamp);
       const disposition = String(
         row['Disposition'] ||
         row['disposition'] ||
@@ -212,7 +221,7 @@ export async function GET(req: NextRequest) {
         row['Tags'] ||
         row['Tag'] ||
         finalLogDispByRowPhone.get(`${sheetRowNum}_${cleanPhone.slice(-10)}`) ||
-        finalLogDispByPhone.get(cleanPhone.slice(-10)) ||
+        (callDateKey ? finalLogDispByDatePhone.get(`${callDateKey}_${cleanPhone.slice(-10)}`) : '') ||
         ''
       ).trim();
 

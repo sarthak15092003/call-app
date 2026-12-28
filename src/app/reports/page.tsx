@@ -109,11 +109,25 @@ export default function ReportsPage() {
       crmStore.updateCallAttempt(call.id, { disposition: chosenDisp });
       setCallAttempts(crmStore.getCallAttempts());
 
-      // 1. Direct Sync to Google Apps Script (Call Log & Final Log sheets)
+      // Also keep Lead interest_status synced if this call is from the lead's latest call date
+      const cleanPhone = (call.customer_number || '').replace(/\D/g, '').slice(-10);
+      const callDateKey = call.start_time ? new Date(call.start_time).toLocaleDateString('en-CA') : '';
+      const matchedLead = crmStore.getLeads().find(
+        (l) => (l.phone || '').replace(/\D/g, '').slice(-10) === cleanPhone
+      );
+      if (matchedLead) {
+        const leadDateKey = matchedLead.last_call_at ? new Date(matchedLead.last_call_at).toLocaleDateString('en-CA') : '';
+        if (!leadDateKey || callDateKey >= leadDateKey) {
+          crmStore.updateLead(matchedLead.id, { interest_status: chosenDisp as any });
+        }
+      }
+
+      // 1. Direct Sync to Call Log Apps Script (exact sheet_row)
       const dispBody = JSON.stringify({
         action: 'UPDATE_DISPOSITION',
         phone: call.customer_number,
         row: call.sheet_row,
+        callDate: callDateKey,
         disposition: chosenDisp,
         callId: call.id,
       });
@@ -123,16 +137,10 @@ export default function ReportsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: dispBody,
       }).catch(() => {});
-      fetch('https://script.google.com/macros/s/AKfycbydty91hkWznt4kQiJA7_m2TKU5UbLEWpKLGrlSCAc7rIvAOcVYhzVI8BZwhr0pd3Rq/exec', {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'application/json' },
-        body: dispBody,
-      }).catch(() => {});
 
-      // 2. Sync via internal route with 4s timeout so UI never hangs
+      // 2. Sync via internal route (handles both Call Log & exact date-wise row in Final Log) with 6s timeout
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const timeoutId = setTimeout(() => controller.abort(), 6000);
       try {
         await fetch('/api/telephony/update-disposition', {
           method: 'POST',
@@ -141,6 +149,7 @@ export default function ReportsPage() {
           body: JSON.stringify({
             phone: call.customer_number,
             sheetRow: call.sheet_row,
+            callDate: callDateKey,
             disposition: chosenDisp,
             callId: call.id,
           }),
