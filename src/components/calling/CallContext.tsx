@@ -22,6 +22,7 @@ interface CallContextType {
   simulateBusy: () => void;
   simulateNoAnswer: () => void;
   simulateFailed: () => void;
+  openDispositionForLead: (lead: Lead) => void;
   closeDispositionModal: () => void;
   submitDisposition: (status: InterestStatus, notes: string, followupDate?: string, priority?: 'urgent' | 'high' | 'normal' | 'low') => void;
 }
@@ -36,27 +37,25 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const connectTimerRef = useRef<NodeJS.Timeout | null>(null);
   const autoSimTimerRef = useRef<NodeJS.Timeout | null>(null);
   const lastSyncTimestampRef = useRef<string>(new Date().toISOString());
+  const isPollingMobileRef = useRef<boolean>(false);
+  const isPollingSheetRef = useRef<boolean>(false);
 
-  // Real-time Mobile Call Sync Listener
-  // Streams real SIM call completions from the Android Companion APK directly into the live web dashboard
+  // Real-time Mobile Call Sync Listener (throttled & guarded against overlapping loops)
   useEffect(() => {
     // Initial sync of leads from Supabase cloud database
     crmStore.syncFromSupabase();
 
-    const handleFocus = () => {
-      crmStore.syncFromSupabase();
-    };
-    window.addEventListener('focus', handleFocus);
-
     const pollMobileCalls = async () => {
+      if (isPollingMobileRef.current) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      isPollingMobileRef.current = true;
       try {
-        // 1. Poll Mobile Sync API
         const res = await fetch(`/api/telephony/mobile-sync?since=${encodeURIComponent(lastSyncTimestampRef.current)}`);
         if (res.ok) {
           const data = await res.json();
           if (data.events && Array.isArray(data.events) && data.events.length > 0) {
             lastSyncTimestampRef.current = data.timestamp || new Date().toISOString();
-            
+
             for (const ev of data.events) {
               const result = crmStore.syncMobileCallLog({
                 customerNumber: ev.customerNumber,
@@ -76,8 +75,18 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           }
         }
+      } catch {
+        // Silently continue polling
+      } finally {
+        isPollingMobileRef.current = false;
+      }
+    };
 
-        // 2. Poll Google Sheet Live Calls
+    const pollSheetCalls = async () => {
+      if (isPollingSheetRef.current) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      isPollingSheetRef.current = true;
+      try {
         const sheetRes = await fetch('/api/telephony/sheet-sync');
         if (sheetRes.ok) {
           const sheetData = await sheetRes.json();
@@ -85,20 +94,23 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             crmStore.syncAllSheetCalls(sheetData.calls);
           }
         }
-      } catch (err) {
-        // Silently continue polling
+      } catch {
+        // Silently continue
+      } finally {
+        isPollingSheetRef.current = false;
       }
     };
 
-    const interval = setInterval(pollMobileCalls, 2000);
-    const dbSyncInterval = setInterval(() => {
-      crmStore.syncFromSupabase();
-    }, 10000);
+    // Initial sheet sync once on mount
+    pollSheetCalls();
+
+    // Poll mobile-sync every 8s and sheet-sync every 30s (only when tab is visible)
+    const mobileInterval = setInterval(pollMobileCalls, 8000);
+    const sheetInterval = setInterval(pollSheetCalls, 30000);
 
     return () => {
-      clearInterval(interval);
-      clearInterval(dbSyncInterval);
-      window.removeEventListener('focus', handleFocus);
+      clearInterval(mobileInterval);
+      clearInterval(sheetInterval);
     };
   }, []);
 
@@ -260,6 +272,38 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setActiveCall(null);
   };
 
+  const openDispositionForLead = (lead: Lead) => {
+    const cleanPhone = (lead.phone || '').replace(/\D/g, '').slice(-10);
+    const attempts = crmStore.getCallAttempts();
+    const latestAttempt =
+      attempts.find(
+        (a) =>
+          a.lead_id === lead.id ||
+          (cleanPhone.length >= 7 && (a.customer_number || '').replace(/\D/g, '').endsWith(cleanPhone))
+      ) || {
+        id: `call_manual_${Date.now()}`,
+        lead_id: lead.id,
+        customer_name: lead.name,
+        customer_number: lead.phone,
+        agent_id: lead.assigned_agent_id || crmStore.getCurrentUser().id,
+        agent_name: lead.assigned_agent_name || crmStore.getCurrentUser().name,
+        agent_number: '',
+        provider: 'mobile_sim' as const,
+        provider_call_id: `MANUAL-${Date.now()}`,
+        status: (lead.last_call_status && lead.last_call_status !== 'never_called' ? lead.last_call_status : 'connected') as CallStatus,
+        start_time: lead.last_call_at || new Date().toISOString(),
+        ringing_duration: 0,
+        connected_duration: lead.total_connected_duration || 0,
+        is_demo: false,
+        created_at: new Date().toISOString(),
+      };
+
+    setDispositionCall({
+      lead,
+      attempt: latestAttempt,
+    });
+  };
+
   const closeDispositionModal = () => {
     setDispositionCall(null);
   };
@@ -284,6 +328,25 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       followup_priority: priority,
     });
 
+    // Also update matching CallAttempt disposition & sync to Google Sheets in background
+    const attemptId = dispositionCall.attempt.id;
+    try {
+      crmStore.updateCallAttempt(attemptId, { disposition: status });
+    } catch {
+      // Manual placeholder attempt may not be stored in callAttempts
+    }
+
+    fetch('/api/telephony/update-disposition', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        phone: dispositionCall.lead.phone,
+        sheetRow: dispositionCall.attempt.sheet_row,
+        disposition: status,
+        callId: attemptId,
+      }),
+    }).catch(() => {});
+
     setDispositionCall(null);
   };
 
@@ -298,6 +361,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         simulateBusy,
         simulateNoAnswer,
         simulateFailed,
+        openDispositionForLead,
         closeDispositionModal,
         submitDisposition,
       }}

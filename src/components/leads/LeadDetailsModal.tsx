@@ -19,6 +19,7 @@ import {
   Play,
   Sparkles,
   ChevronRight,
+  Tag,
 } from 'lucide-react';
 
 interface LeadDetailsModalProps {
@@ -28,7 +29,7 @@ interface LeadDetailsModalProps {
 }
 
 export const LeadDetailsModal: React.FC<LeadDetailsModalProps> = ({ leadId, onClose, onUpdated }) => {
-  const { startCall } = useCall();
+  const { startCall, openDispositionForLead } = useCall();
   const [currentUser] = useState(crmStore.getCurrentUser());
   const [users] = useState(crmStore.getUsers());
 
@@ -100,6 +101,18 @@ export const LeadDetailsModal: React.FC<LeadDetailsModalProps> = ({ leadId, onCl
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                openDispositionForLead(lead);
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition-all"
+            >
+              <Tag className="w-3.5 h-3.5" />
+              <span>Disposition</span>
+            </button>
+
             <button
               type="button"
               onClick={() => {

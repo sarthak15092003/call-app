@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { crmStore } from '@/lib/store';
 import { Lead, User, InterestStatus, CallStatus } from '@/types';
 import { useCall } from '@/components/calling/CallContext';
@@ -10,9 +11,11 @@ import {
   Search,
   Filter,
   Download,
+  UploadCloud,
   Phone,
   Clock,
   Eye,
+  Tag,
   CheckCircle2,
   Calendar,
   Shield,
@@ -22,7 +25,7 @@ import {
 import { LeadDetailsModal } from '@/components/leads/LeadDetailsModal';
 
 export default function AllLeadsPage() {
-  const { startCall } = useCall();
+  const { startCall, openDispositionForLead } = useCall();
   const [currentUser, setCurrentUser] = useState<User>(crmStore.getCurrentUser());
   const [leads, setLeads] = useState<Lead[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -108,14 +111,24 @@ export default function AllLeadsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportExcel}
-          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 shadow-sm transition-colors self-start sm:self-auto"
-        >
-          <Download className="w-3.5 h-3.5 text-emerald-500" />
-          <span>Export to Excel</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <Link
+            href="/upload"
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white shadow-sm shadow-indigo-600/20 transition-colors"
+          >
+            <UploadCloud className="w-3.5 h-3.5" />
+            <span>Import Leads</span>
+          </Link>
+
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 shadow-sm transition-colors"
+          >
+            <Download className="w-3.5 h-3.5 text-emerald-500" />
+            <span>Export to Excel</span>
+          </button>
+        </div>
       </div>
 
       {/* Filter and Search Bar */}
@@ -318,6 +331,16 @@ export default function AllLeadsPage() {
 
                     <td className="px-4 py-3.5 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openDispositionForLead(lead)}
+                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 font-semibold text-xs transition-colors"
+                          title="Log Disposition, Notes & Follow-up"
+                        >
+                          <Tag className="w-3.5 h-3.5" />
+                          <span>Disposition</span>
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => setSelectedLeadModalId(lead.id)}

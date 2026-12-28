@@ -18,11 +18,12 @@ import {
   TrendingUp,
   Filter,
   UserCheck,
+  Tag,
 } from 'lucide-react';
 import { LeadDetailsModal } from '@/components/leads/LeadDetailsModal';
 
 export default function MyCallsPage() {
-  const { startCall } = useCall();
+  const { startCall, openDispositionForLead } = useCall();
   const [currentUser, setCurrentUser] = useState<User>(crmStore.getCurrentUser());
   const [leads, setLeads] = useState<Lead[]>([]);
   const [attempts, setAttempts] = useState<CallAttempt[]>([]);
@@ -368,16 +369,26 @@ export default function MyCallsPage() {
                       )}
                     </td>
 
-                    {/* Call History Button */}
+                    {/* Call History & Disposition Buttons */}
                     <td className="px-4 py-3.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedLeadModalId(lead.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium text-xs transition-colors"
-                      >
-                        <History className="w-3.5 h-3.5" />
-                        <span>History</span>
-                      </button>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openDispositionForLead(lead)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 font-semibold text-xs transition-colors"
+                        >
+                          <Tag className="w-3.5 h-3.5" />
+                          <span>Disposition</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedLeadModalId(lead.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium text-xs transition-colors"
+                        >
+                          <History className="w-3.5 h-3.5" />
+                          <span>History</span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))

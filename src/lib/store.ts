@@ -280,35 +280,50 @@ class CRMStore {
 
       const local = this.getLeads();
       const localMap = new Map(local.map((l) => [l.phone, l]));
+      const dbPhones = new Set<string>();
 
       const merged: Lead[] = dbLeads.map((d: any) => {
+        dbPhones.add(d.phone);
         const loc = localMap.get(d.phone);
         return {
           id: d.id,
-          batch_id: d.batch_id || 'supabase',
+          batch_id: d.batch_id || loc?.batch_id || 'supabase',
           name: d.name,
           phone: d.phone,
           raw_phone: d.raw_phone || d.phone,
-          company: d.company || '',
-          email: d.email || '',
-          location: d.location || '',
-          lead_source: d.lead_source || 'Import',
-          assigned_agent_id: d.assigned_agent_id || '',
-          assigned_agent_name: 'Assigned',
-          remarks: d.remarks || '',
+          company: d.company || loc?.company || '',
+          email: d.email || loc?.email || '',
+          location: d.location || loc?.location || '',
+          lead_source: d.lead_source || loc?.lead_source || 'Import',
+          event_name: d.event_name || loc?.event_name || d.lead_source || loc?.lead_source,
+          assigned_agent_id: d.assigned_agent_id || loc?.assigned_agent_id || '',
+          assigned_agent_name: loc?.assigned_agent_name || 'Assigned',
+          remarks: d.remarks || loc?.remarks || '',
           interest_status: (loc?.interest_status && loc.interest_status !== 'Undecided') ? loc.interest_status : (d.interest_status || 'Undecided'),
           call_attempts_count: Math.max(d.call_attempts_count || 0, loc?.call_attempts_count || 0),
           total_connected_duration: Math.max(d.total_connected_duration || 0, loc?.total_connected_duration || 0),
           last_call_at: d.last_call_at || loc?.last_call_at || null,
           last_call_status: d.last_call_status || loc?.last_call_status || 'never_called',
           next_followup_at: d.next_followup_at || loc?.next_followup_at || null,
-          is_dnc: Boolean(d.is_dnc),
+          is_dnc: Boolean(d.is_dnc || loc?.is_dnc),
           created_at: d.created_at,
           updated_at: d.updated_at || d.created_at,
         };
       });
 
-      this.saveLeads(merged);
+      // Preserve local / sheet-synced leads that are not in Supabase yet
+      for (const locLead of local) {
+        if (!dbPhones.has(locLead.phone)) {
+          merged.push(locLead);
+        }
+      }
+
+      // Only write & dispatch update event if leads actually changed
+      const prevSig = local.map((l) => `${l.phone}:${l.interest_status}:${l.call_attempts_count}:${l.total_connected_duration}`).join('|');
+      const nextSig = merged.map((l) => `${l.phone}:${l.interest_status}:${l.call_attempts_count}:${l.total_connected_duration}`).join('|');
+      if (prevSig !== nextSig) {
+        this.saveLeads(merged);
+      }
     } catch (err) {
       console.warn('Sync from Supabase failed:', err);
     }
@@ -798,37 +813,46 @@ class CRMStore {
       };
     });
 
-    // Save attempts strictly matching the sheet
-    this.saveCallAttempts(newAttempts);
+    // Save attempts ONLY if changed (prevents infinite re-render loops across all pages)
+    const prevAttemptSig = existingAttempts
+      .map((a) => `${a.id}:${a.status}:${a.connected_duration}:${a.disposition || ''}`)
+      .join('|');
+    const nextAttemptSig = newAttempts
+      .map((a) => `${a.id}:${a.status}:${a.connected_duration}:${a.disposition || ''}`)
+      .join('|');
 
-    // 2. Extract dynamic agents from the sheet (e.g. "sarthak's F16")
-    const uniqueAgents = new Map<string, string>();
+    if (prevAttemptSig !== nextAttemptSig) {
+      this.saveCallAttempts(newAttempts);
+    }
+
+    // 2. Extract dynamic agents from the sheet and merge without clobbering existing admin users
+    const existingUsers = this.getUsers();
+    const userMap = new Map<string, User>(existingUsers.map((u) => [u.id, u]));
+    let usersChanged = false;
+
     sheetCalls.forEach((sc) => {
       const name = String(sc.agentName || '').trim();
       if (name && name !== 'Agent') {
         const id = sc.agentId || ('usr_' + name.toLowerCase().replace(/[^a-z0-9]/g, '_'));
-        uniqueAgents.set(id, name);
+        if (!userMap.has(id)) {
+          userMap.set(id, {
+            id,
+            name,
+            email: `${name.toLowerCase().replace(/[^a-z0-9]/g, '')}@smartcall.com`,
+            role: userMap.size === 0 ? 'admin' : 'agent',
+            phone: '',
+            agent_ext: String(101 + userMap.size),
+            avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80',
+            is_active: true,
+            created_at: new Date().toISOString(),
+          });
+          usersChanged = true;
+        }
       }
     });
 
-    if (uniqueAgents.size > 0) {
-      const updatedUsers: User[] = Array.from(uniqueAgents.entries()).map(([id, name], idx) => ({
-        id,
-        name,
-        email: `${name.toLowerCase().replace(/[^a-z0-9]/g, '')}@smartcall.com`,
-        role: idx === 0 ? 'admin' : 'agent',
-        phone: '',
-        agent_ext: String(101 + idx),
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80',
-        is_active: true,
-        created_at: new Date().toISOString(),
-      }));
-
-      this.saveUsers(updatedUsers);
-      const currentUser = this.getCurrentUser();
-      if (!updatedUsers.some((u) => u.id === currentUser.id)) {
-        this.setCurrentUser(updatedUsers[0].id);
-      }
+    if (usersChanged) {
+      this.saveUsers(Array.from(userMap.values()));
     }
 
     // 3. Update or auto-create Leads matching numbers from the sheet
@@ -852,9 +876,15 @@ class CRMStore {
       const callerName = calls.find((c) => c.customerName && c.customerName !== 'Unknown' && !c.customerName.startsWith('Customer ('))?.customerName || latestCall.customerName || `Customer (${latestCall.customerNumber})`;
       const agentName = String(latestCall.agentName || '').trim() || 'Agent';
       const agentId = latestCall.agentId || ('usr_' + agentName.toLowerCase().replace(/[^a-z0-9]/g, '_'));
+      const latestDisp = [...calls].reverse().find((c) => c.disposition)?.disposition;
 
       if (leadsMap.has(phone)) {
         const existing = leadsMap.get(phone)!;
+        const resolvedInterest =
+          existing.interest_status && existing.interest_status !== 'Undecided'
+            ? existing.interest_status
+            : ((latestDisp as InterestStatus) || existing.interest_status || 'Undecided');
+
         leadsMap.set(phone, {
           ...existing,
           name: (existing.name.startsWith('Customer (') || existing.name === 'Unknown') ? callerName : existing.name,
@@ -862,6 +892,7 @@ class CRMStore {
           total_connected_duration: totalDur,
           last_call_at: latestCall.timestamp,
           last_call_status: latestCall.status,
+          interest_status: resolvedInterest,
           assigned_agent_name: agentName,
           assigned_agent_id: agentId,
         });
@@ -879,7 +910,7 @@ class CRMStore {
           assigned_agent_id: agentId,
           assigned_agent_name: agentName,
           remarks: 'Auto-synced from Google Sheet',
-          interest_status: 'Undecided',
+          interest_status: (latestDisp as InterestStatus) || 'Undecided',
           call_attempts_count: calls.length,
           total_connected_duration: totalDur,
           last_call_at: latestCall.timestamp,
@@ -892,7 +923,17 @@ class CRMStore {
       }
     });
 
-    this.saveLeads(Array.from(leadsMap.values()));
+    const nextLeads = Array.from(leadsMap.values());
+    const prevLeadSig = currentLeads
+      .map((l) => `${l.id}:${l.call_attempts_count}:${l.total_connected_duration}:${l.interest_status}:${l.last_call_status}`)
+      .join('|');
+    const nextLeadSig = nextLeads
+      .map((l) => `${l.id}:${l.call_attempts_count}:${l.total_connected_duration}:${l.interest_status}:${l.last_call_status}`)
+      .join('|');
+
+    if (prevLeadSig !== nextLeadSig) {
+      this.saveLeads(nextLeads);
+    }
   }
 
   resetToDemoData(): void {
