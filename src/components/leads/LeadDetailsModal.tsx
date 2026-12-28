@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Lead, CallAttempt } from '@/types';
 import { crmStore } from '@/lib/store';
+import { getDispositionBadgeClass, getDispositionDotClass } from '@/lib/dispositions';
 import { useCall } from '@/components/calling/CallContext';
 import {
   X,
@@ -97,13 +98,10 @@ export const LeadDetailsModal: React.FC<LeadDetailsModalProps> = ({ leadId, onCl
         {/* Header */}
         <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between sticky top-0 bg-white dark:bg-slate-900 z-10">
           <div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 flex-wrap">
               <h3 className="font-bold text-xl text-slate-900 dark:text-white">{lead.name}</h3>
-              <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                lead.is_dnc
-                  ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
-                  : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300'
-              }`}>
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-semibold whitespace-nowrap ${getDispositionBadgeClass(lead.interest_status)}`}>
+                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${getDispositionDotClass(lead.interest_status)}`} />
                 {lead.interest_status}
               </span>
             </div>

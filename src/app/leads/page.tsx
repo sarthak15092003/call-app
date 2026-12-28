@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { crmStore } from '@/lib/store';
+import { getDispositionBadgeClass, getDispositionDotClass } from '@/lib/dispositions';
 import { Lead, User, InterestStatus, CallStatus } from '@/types';
 import { useCall } from '@/components/calling/CallContext';
 import { exportLeadsToExcel } from '@/lib/excel';
@@ -283,20 +284,9 @@ export default function AllLeadsPage() {
                       </div>
                     </td>
 
-                    <td className="px-4 py-3.5">
-                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                        lead.interest_status === 'Interested'
-                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
-                          : lead.interest_status === 'Converted'
-                          ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300'
-                          : lead.interest_status === 'Follow-up Required' || lead.interest_status === 'Callback Requested'
-                          ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300'
-                          : lead.interest_status === 'Not Interested'
-                          ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
-                          : lead.interest_status === 'Do Not Contact'
-                          ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
-                          : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                      }`}>
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold whitespace-nowrap ${getDispositionBadgeClass(lead.interest_status)}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${getDispositionDotClass(lead.interest_status)}`} />
                         {lead.interest_status}
                       </span>
                     </td>
@@ -334,19 +324,19 @@ export default function AllLeadsPage() {
                       {lead.assigned_agent_name}
                     </td>
 
-                    <td className="px-4 py-3.5">
+                    <td className="px-4 py-3.5 whitespace-nowrap">
                       {lead.next_followup_at ? (
-                        <div className="text-indigo-600 dark:text-indigo-400 font-semibold font-mono text-[11px] flex items-center gap-1">
-                          <Calendar className="w-3 h-3" />
+                        <div className="text-indigo-600 dark:text-indigo-400 font-semibold font-mono text-[11px] flex items-center gap-1 whitespace-nowrap">
+                          <Calendar className="w-3 h-3 shrink-0" />
                           <span>{new Date(lead.next_followup_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span>
                         </div>
                       ) : (
-                        <span className="text-slate-400 text-[11px]">None scheduled</span>
+                        <span className="text-slate-400 text-[11px] whitespace-nowrap">None scheduled</span>
                       )}
                     </td>
 
-                    <td className="px-4 py-3.5 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => openDispositionForLead(lead)}

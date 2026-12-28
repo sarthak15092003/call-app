@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { crmStore } from '@/lib/store';
+import { getDispositionBadgeClass } from '@/lib/dispositions';
 import { DailyReport, CallAttempt, Lead } from '@/types';
 import { generateDailyReportPDF, generateDailyReportExcel } from '@/lib/reports';
 import {
@@ -809,17 +810,9 @@ export default function ReportsPage() {
                               value={selectedDispositions[call.id] !== undefined ? selectedDispositions[call.id] : (call.disposition || '')}
                               disabled={updatingRowId === call.id}
                               onChange={(e) => handleSelectDispositionChange(call.id, e.target.value)}
-                              className={`text-xs font-semibold rounded-lg px-2.5 py-1 border transition-all cursor-pointer focus:outline-none ${
-                                (selectedDispositions[call.id] || call.disposition) === 'Interested' || (selectedDispositions[call.id] || call.disposition) === 'Converted' || (selectedDispositions[call.id] || call.disposition) === 'Hot Lead'
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
-                                  : (selectedDispositions[call.id] || call.disposition) === 'Follow-up Required' || (selectedDispositions[call.id] || call.disposition) === 'Callback Requested'
-                                  ? 'bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800'
-                                  : (selectedDispositions[call.id] || call.disposition) === 'Not Interested' || (selectedDispositions[call.id] || call.disposition) === 'Do Not Contact'
-                                  ? 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
-                                  : (selectedDispositions[call.id] || call.disposition)
-                                  ? 'bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
-                                  : 'bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
-                              }`}
+                              className={`text-xs font-semibold rounded-lg px-2.5 py-1 border transition-all cursor-pointer focus:outline-none whitespace-nowrap ${getDispositionBadgeClass(
+                                selectedDispositions[call.id] || call.disposition || 'Undecided'
+                              )}`}
                             >
                               <option value="">Select Disposition / Tag...</option>
                               {dispositionOptions.map((opt) => (

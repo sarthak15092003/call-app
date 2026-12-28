@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useCall } from './CallContext';
+import { getDispositionBadgeClass, getDispositionDotClass } from '@/lib/dispositions';
 import { InterestStatus } from '@/types';
 import {
   CheckCircle,
@@ -119,7 +120,7 @@ export const DispositionModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-xl max-h-[92vh] overflow-y-auto">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto">
         {/* Header */}
         <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between sticky top-0 bg-white dark:bg-slate-900 z-10">
           <div>
@@ -207,20 +208,25 @@ export const DispositionModal: React.FC = () => {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {INTEREST_OPTIONS.map((opt) => {
                 const isSelected = selectedStatus === opt.label;
+                const badgeCls = getDispositionBadgeClass(opt.label);
+                const dotCls = getDispositionDotClass(opt.label);
                 return (
                   <button
                     key={opt.label}
                     type="button"
                     onClick={() => setSelectedStatus(opt.label)}
-                    className={`p-2.5 rounded-xl border text-left text-xs font-medium transition-all ${
+                    className={`px-2.5 py-2.5 rounded-xl border text-left text-[11px] font-semibold transition-all whitespace-nowrap ${
                       isSelected
-                        ? `${opt.color} ring-2 ring-indigo-500 font-bold shadow-sm`
+                        ? `${badgeCls} ring-2 ring-indigo-500 font-bold shadow-sm`
                         : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span>{opt.label}</span>
-                      {isSelected && <CheckCircle className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />}
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${dotCls}`} />
+                        <span>{opt.label}</span>
+                      </span>
+                      {isSelected && <CheckCircle className="w-3.5 h-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />}
                     </div>
                   </button>
                 );

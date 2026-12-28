@@ -273,8 +273,35 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           : undefined,
     };
 
-    // Record the call attempt in store
+    // Record the call attempt in local store
     crmStore.recordCallAttempt(completedAttempt);
+
+    // Also persist call to Google Sheet (call log Excel) so calls made from the Web App sync across all devices
+    const sheetCallType =
+      finalStatus === 'no_answer'
+        ? 'MISSED'
+        : finalStatus === 'busy'
+        ? 'REJECTED'
+        : 'OUTGOING';
+
+    fetch('/api/telephony/log-call', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        phone: completedAttempt.customer_number,
+        callerName: completedAttempt.customer_name,
+        duration: completedAttempt.connected_duration,
+        callType: sheetCallType,
+        agentName: completedAttempt.agent_name,
+        timestamp: completedAttempt.start_time,
+      }),
+    })
+      .then(() => {
+        setTimeout(() => {
+          syncSheetNow(true);
+        }, 1500);
+      })
+      .catch(() => {});
 
     // Save for disposition modal
     setDispositionCall({

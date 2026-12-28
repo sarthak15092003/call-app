@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { crmStore } from '@/lib/store';
+import { getDispositionBadgeClass, getDispositionDotClass } from '@/lib/dispositions';
 import { Lead, User, CallAttempt } from '@/types';
 import { useCall } from '@/components/calling/CallContext';
 import {
@@ -336,20 +337,9 @@ export default function MyCallsPage() {
                     </td>
 
                     {/* Interest Status */}
-                    <td className="px-4 py-3.5">
-                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                        lead.interest_status === 'Interested'
-                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
-                          : lead.interest_status === 'Converted'
-                          ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300'
-                          : lead.interest_status === 'Follow-up Required' || lead.interest_status === 'Callback Requested'
-                          ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300'
-                          : lead.interest_status === 'Not Interested'
-                          ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
-                          : lead.interest_status === 'Do Not Contact'
-                          ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
-                          : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                      }`}>
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold whitespace-nowrap ${getDispositionBadgeClass(lead.interest_status)}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${getDispositionDotClass(lead.interest_status)}`} />
                         {lead.interest_status}
                       </span>
                     </td>
