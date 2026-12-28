@@ -78,6 +78,10 @@ export default function AllLeadsPage() {
     }
 
     return true;
+  }).sort((a, b) => {
+    const tA = Date.parse(a.last_call_at || a.updated_at || a.created_at || '') || 0;
+    const tB = Date.parse(b.last_call_at || b.updated_at || b.created_at || '') || 0;
+    return tB - tA;
   });
 
   const handleExportExcel = async () => {

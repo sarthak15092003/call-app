@@ -161,7 +161,8 @@ class CRMStore {
   // Leads
   getLeads(): Lead[] {
     const raw = this.getItem(STORAGE_KEYS.LEADS, INITIAL_LEADS);
-    return raw.filter((l) => !l.batch_id?.startsWith('BATCH-20261114') && !l.id?.startsWith('lead_0') && !l.id?.startsWith('lead_1'));
+    // Filter only legacy demo seeds (lead_01..lead_15 & BATCH-20261114), NEVER real lead_<timestamp> uploads
+    return raw.filter((l) => !l.batch_id?.startsWith('BATCH-20261114') && !/^lead_(0\d|1[0-5])$/.test(l.id || ''));
   }
 
   saveLeads(leads: Lead[]): void {
@@ -285,30 +286,34 @@ class CRMStore {
       const merged: Lead[] = dbLeads.map((d: any) => {
         dbPhones.add(d.phone);
         const loc = localMap.get(d.phone);
-        return {
-          id: d.id,
-          batch_id: d.batch_id || loc?.batch_id || 'supabase',
-          name: d.name,
-          phone: d.phone,
-          raw_phone: d.raw_phone || d.phone,
-          company: d.company || loc?.company || '',
-          email: d.email || loc?.email || '',
-          location: d.location || loc?.location || '',
-          lead_source: d.lead_source || loc?.lead_source || 'Import',
-          event_name: d.event_name || loc?.event_name || d.lead_source || loc?.lead_source,
-          assigned_agent_id: d.assigned_agent_id || loc?.assigned_agent_id || '',
-          assigned_agent_name: loc?.assigned_agent_name || 'Assigned',
-          remarks: d.remarks || loc?.remarks || '',
-          interest_status: (loc?.interest_status && loc.interest_status !== 'Undecided') ? loc.interest_status : (d.interest_status || 'Undecided'),
-          call_attempts_count: Math.max(d.call_attempts_count || 0, loc?.call_attempts_count || 0),
-          total_connected_duration: Math.max(d.total_connected_duration || 0, loc?.total_connected_duration || 0),
-          last_call_at: d.last_call_at || loc?.last_call_at || null,
-          last_call_status: d.last_call_status || loc?.last_call_status || 'never_called',
-          next_followup_at: d.next_followup_at || loc?.next_followup_at || null,
-          is_dnc: Boolean(d.is_dnc || loc?.is_dnc),
-          created_at: d.created_at,
-          updated_at: d.updated_at || d.created_at,
-        };
+          const locTime = loc?.last_call_at ? Date.parse(loc.last_call_at) || 0 : 0;
+          const dbTime = d.last_call_at ? Date.parse(d.last_call_at) || 0 : 0;
+          const keepLocalCall = locTime >= dbTime && locTime > 0;
+
+          return {
+            id: d.id,
+            batch_id: d.batch_id || loc?.batch_id || 'supabase',
+            name: d.name,
+            phone: d.phone,
+            raw_phone: d.raw_phone || d.phone,
+            company: d.company || loc?.company || '',
+            email: d.email || loc?.email || '',
+            location: d.location || loc?.location || '',
+            lead_source: d.lead_source || loc?.lead_source || 'Import',
+            event_name: d.event_name || loc?.event_name || d.lead_source || loc?.lead_source,
+            assigned_agent_id: (keepLocalCall ? loc?.assigned_agent_id : d.assigned_agent_id) || loc?.assigned_agent_id || '',
+            assigned_agent_name: loc?.assigned_agent_name || 'Assigned',
+            remarks: d.remarks || loc?.remarks || '',
+            interest_status: (loc?.interest_status && loc.interest_status !== 'Undecided') ? loc.interest_status : (d.interest_status || 'Undecided'),
+            call_attempts_count: Math.max(d.call_attempts_count || 0, loc?.call_attempts_count || 0),
+            total_connected_duration: Math.max(d.total_connected_duration || 0, loc?.total_connected_duration || 0),
+            last_call_at: keepLocalCall ? loc!.last_call_at : (d.last_call_at || loc?.last_call_at || null),
+            last_call_status: keepLocalCall ? loc!.last_call_status : (d.last_call_status || loc?.last_call_status || 'never_called'),
+            next_followup_at: d.next_followup_at || loc?.next_followup_at || null,
+            is_dnc: Boolean(d.is_dnc || loc?.is_dnc),
+            created_at: d.created_at,
+            updated_at: d.updated_at || d.created_at,
+          };
       });
 
       // Preserve local / sheet-synced leads that are not in Supabase yet
@@ -318,9 +323,16 @@ class CRMStore {
         }
       }
 
+      // Keep latest leads on top consistently
+      merged.sort((a, b) => {
+        const tA = Date.parse(a.last_call_at || a.updated_at || a.created_at || '') || 0;
+        const tB = Date.parse(b.last_call_at || b.updated_at || b.created_at || '') || 0;
+        return tB - tA;
+      });
+
       // Only write & dispatch update event if leads actually changed
-      const prevSig = local.map((l) => `${l.phone}:${l.interest_status}:${l.call_attempts_count}:${l.total_connected_duration}`).join('|');
-      const nextSig = merged.map((l) => `${l.phone}:${l.interest_status}:${l.call_attempts_count}:${l.total_connected_duration}`).join('|');
+      const prevSig = local.map((l) => `${l.phone}:${l.interest_status}:${l.call_attempts_count}:${l.total_connected_duration}:${l.last_call_at || ''}`).join('|');
+      const nextSig = merged.map((l) => `${l.phone}:${l.interest_status}:${l.call_attempts_count}:${l.total_connected_duration}:${l.last_call_at || ''}`).join('|');
       if (prevSig !== nextSig) {
         this.saveLeads(merged);
       }
@@ -343,15 +355,19 @@ class CRMStore {
   getCallAttempts(): CallAttempt[] {
     const raw = this.getItem(STORAGE_KEYS.CALL_ATTEMPTS, INITIAL_CALL_ATTEMPTS);
     const nonMock = raw.filter((a) => !a.id?.startsWith('call_att_0'));
-    
-    // Deduplicate calls strictly by provider_call_id or phone + timestamp window
+
+    // Preserve every synced Excel sheet row cleanly (1-to-1 with sheet), only deduplicating non-sheet events
     const seen = new Set<string>();
     const deduplicated: CallAttempt[] = [];
     for (const a of nonMock) {
+      const isSheetSynced =
+        a.id?.startsWith('call_sheet_') ||
+        a.provider_call_id?.startsWith('call_sheet_') ||
+        Boolean(a.sheet_row);
       const cleanPhone = (a.customer_number || '').replace(/\D/g, '').slice(-10);
-      const timeSec = Math.round(new Date(a.start_time).getTime() / 15000); // 15s window
-      const key = a.provider_call_id?.startsWith('call_sheet_')
-        ? a.provider_call_id
+      const timeSec = Math.round(new Date(a.start_time).getTime() / 15000);
+      const key = isSheetSynced
+        ? (a.id || `row_${a.sheet_row}_${cleanPhone}`)
         : `${cleanPhone}_${timeSec}`;
       if (!seen.has(key)) {
         seen.add(key);
@@ -872,11 +888,18 @@ class CRMStore {
 
     callsByPhone.forEach((calls, phone) => {
       const totalDur = calls.reduce((s, c) => s + (c.duration || 0), 0);
-      const latestCall = calls[calls.length - 1];
-      const callerName = calls.find((c) => c.customerName && c.customerName !== 'Unknown' && !c.customerName.startsWith('Customer ('))?.customerName || latestCall.customerName || `Customer (${latestCall.customerNumber})`;
+      // Always pick the call with the newest timestamp (fallback to last row)
+      const sortedCalls = [...calls].sort((a, b) => {
+        const tA = Date.parse(a.timestamp) || 0;
+        const tB = Date.parse(b.timestamp) || 0;
+        if (tA !== tB) return tA - tB;
+        return (a.sheetRow || 0) - (b.sheetRow || 0);
+      });
+      const latestCall = sortedCalls[sortedCalls.length - 1];
+      const callerName = sortedCalls.find((c) => c.customerName && c.customerName !== 'Unknown' && !c.customerName.startsWith('Customer ('))?.customerName || latestCall.customerName || `Customer (${latestCall.customerNumber})`;
       const agentName = String(latestCall.agentName || '').trim() || 'Agent';
       const agentId = latestCall.agentId || ('usr_' + agentName.toLowerCase().replace(/[^a-z0-9]/g, '_'));
-      const latestDisp = [...calls].reverse().find((c) => c.disposition)?.disposition;
+      const latestDisp = [...sortedCalls].reverse().find((c) => c.disposition)?.disposition;
 
       if (leadsMap.has(phone)) {
         const existing = leadsMap.get(phone)!;
@@ -918,17 +941,21 @@ class CRMStore {
           next_followup_at: null,
           is_dnc: false,
           created_at: latestCall.timestamp || new Date().toISOString(),
-          updated_at: new Date().toISOString(),
+          updated_at: latestCall.timestamp || new Date().toISOString(),
         });
       }
     });
 
-    const nextLeads = Array.from(leadsMap.values());
+    const nextLeads = Array.from(leadsMap.values()).sort((a, b) => {
+      const tA = Date.parse(a.last_call_at || a.updated_at || a.created_at || '') || 0;
+      const tB = Date.parse(b.last_call_at || b.updated_at || b.created_at || '') || 0;
+      return tB - tA;
+    });
     const prevLeadSig = currentLeads
-      .map((l) => `${l.id}:${l.call_attempts_count}:${l.total_connected_duration}:${l.interest_status}:${l.last_call_status}`)
+      .map((l) => `${l.id}:${l.call_attempts_count}:${l.total_connected_duration}:${l.interest_status}:${l.last_call_status}:${l.last_call_at || ''}`)
       .join('|');
     const nextLeadSig = nextLeads
-      .map((l) => `${l.id}:${l.call_attempts_count}:${l.total_connected_duration}:${l.interest_status}:${l.last_call_status}`)
+      .map((l) => `${l.id}:${l.call_attempts_count}:${l.total_connected_duration}:${l.interest_status}:${l.last_call_status}:${l.last_call_at || ''}`)
       .join('|');
 
     if (prevLeadSig !== nextLeadSig) {

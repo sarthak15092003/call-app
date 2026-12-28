@@ -191,7 +191,10 @@ export async function GET(req: NextRequest) {
         status = 'failed';
       }
 
-      const timestampMs = Date.parse(timestamp) || Date.now();
+      const parsedTs = Date.parse(timestamp);
+      const stableTs = !isNaN(parsedTs) ? parsedTs : 0;
+      const stableIsoTimestamp = !isNaN(parsedTs) ? new Date(parsedTs).toISOString() : timestamp;
+      const sheetRowNum = rowIndex + 2; // 1-based index (Header is row 1, data starts row 2)
       const agentId = 'usr_' + agentName.toLowerCase().replace(/[^a-z0-9]/g, '_');
 
       // Check for Disposition / Status column (Column G, or key 'Disposition'/'Status')
@@ -201,12 +204,12 @@ export async function GET(req: NextRequest) {
         row['Status'] ||
         row['Tags'] ||
         row['Tag'] ||
-        finalLogDispByRowPhone.get(`${rowIndex + 2}_${cleanPhone.slice(-10)}`) ||
+        finalLogDispByRowPhone.get(`${sheetRowNum}_${cleanPhone.slice(-10)}`) ||
         ''
       ).trim();
 
       const callRecord = {
-        id: `call_sheet_${timestampMs}_${cleanPhone.slice(-4)}`,
+        id: `call_sheet_row_${sheetRowNum}_${cleanPhone.slice(-4)}_${stableTs}`,
         customerNumber: phoneNormalized,
         customerName: callerName && callerName !== 'Unknown' ? callerName : `Customer (${phoneNormalized})`,
         agentId,
@@ -215,11 +218,10 @@ export async function GET(req: NextRequest) {
         duration,
         connectedDuration: duration,
         callType,
-        timestamp,
+        timestamp: stableIsoTimestamp,
         disposition: disposition || undefined,
-        sheetRow: rowIndex + 2, // 1-based index (Header is row 1, data starts row 2)
+        sheetRow: sheetRowNum,
         provider: 'mobile_sim',
-        syncedAt: new Date().toISOString(),
       };
 
       syncedCalls.push(callRecord);

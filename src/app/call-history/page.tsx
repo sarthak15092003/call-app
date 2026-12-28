@@ -59,6 +59,11 @@ export default function CallHistoryPage() {
     }
 
     return true;
+  }).sort((a, b) => {
+    const tA = Date.parse(a.start_time || '') || 0;
+    const tB = Date.parse(b.start_time || '') || 0;
+    if (tB !== tA) return tB - tA;
+    return (b.sheet_row || 0) - (a.sheet_row || 0);
   });
 
   const totalConnected = filteredAttempts.filter((a) => a.status === 'connected');
