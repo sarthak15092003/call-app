@@ -1,6 +1,5 @@
 'use client';
 
-import { supabase } from '@/lib/supabase';
 import {
   User,
   Lead,
@@ -226,43 +225,6 @@ class CRMStore {
     const batches = this.getBatches();
     this.saveBatches([batch, ...batches]);
 
-    // Async sync to live Supabase PostgreSQL database
-    const client = supabase;
-    if (client) {
-      const dbLeads = newLeads.map((l) => ({
-        batch_id: batch.id,
-        name: l.name,
-        phone: l.phone,
-        raw_phone: l.raw_phone,
-        company: l.company || '',
-        email: l.email || '',
-        location: l.location || '',
-        lead_source: l.lead_source || 'Import',
-        remarks: l.remarks || '',
-        interest_status: l.interest_status || 'Undecided',
-        call_attempts_count: l.call_attempts_count || 0,
-        total_connected_duration: l.total_connected_duration || 0,
-      }));
-
-      (async () => {
-        try {
-          await client.from('lead_import_batches').upsert({
-            id: batch.id,
-            file_name: batch.file_name,
-            file_size: batch.file_size,
-            total_rows: batch.total_rows,
-            imported_count: batch.imported_count,
-            invalid_count: batch.invalid_count,
-            duplicate_count: batch.duplicate_count,
-            status: batch.status,
-          });
-          await client.from('leads').insert(dbLeads);
-        } catch (err) {
-          console.warn('[Supabase Lead Sync Warning]', err);
-        }
-      })();
-    }
-
     // Audit log
     this.logAudit({
       action: 'LEAD_IMPORT',
@@ -273,72 +235,7 @@ class CRMStore {
   }
 
   async syncFromSupabase(): Promise<void> {
-    const client = supabase;
-    if (!this.isBrowser() || !client) return;
-    try {
-      const { data: dbLeads, error } = await client.from('leads').select('*').order('created_at', { ascending: false });
-      if (error || !dbLeads || dbLeads.length === 0) return;
-
-      const local = this.getLeads();
-      const localMap = new Map(local.map((l) => [l.phone, l]));
-      const dbPhones = new Set<string>();
-
-      const merged: Lead[] = dbLeads.map((d: any) => {
-        dbPhones.add(d.phone);
-        const loc = localMap.get(d.phone);
-          const locTime = loc?.last_call_at ? Date.parse(loc.last_call_at) || 0 : 0;
-          const dbTime = d.last_call_at ? Date.parse(d.last_call_at) || 0 : 0;
-          const keepLocalCall = locTime >= dbTime && locTime > 0;
-
-          return {
-            id: d.id,
-            batch_id: d.batch_id || loc?.batch_id || 'supabase',
-            name: d.name,
-            phone: d.phone,
-            raw_phone: d.raw_phone || d.phone,
-            company: d.company || loc?.company || '',
-            email: d.email || loc?.email || '',
-            location: d.location || loc?.location || '',
-            lead_source: d.lead_source || loc?.lead_source || 'Import',
-            event_name: d.event_name || loc?.event_name || d.lead_source || loc?.lead_source,
-            assigned_agent_id: (keepLocalCall ? loc?.assigned_agent_id : d.assigned_agent_id) || loc?.assigned_agent_id || '',
-            assigned_agent_name: loc?.assigned_agent_name || 'Assigned',
-            remarks: d.remarks || loc?.remarks || '',
-            interest_status: (loc?.interest_status && loc.interest_status !== 'Undecided') ? loc.interest_status : (d.interest_status || 'Undecided'),
-            call_attempts_count: Math.max(d.call_attempts_count || 0, loc?.call_attempts_count || 0),
-            total_connected_duration: Math.max(d.total_connected_duration || 0, loc?.total_connected_duration || 0),
-            last_call_at: keepLocalCall ? loc!.last_call_at : (d.last_call_at || loc?.last_call_at || null),
-            last_call_status: keepLocalCall ? loc!.last_call_status : (d.last_call_status || loc?.last_call_status || 'never_called'),
-            next_followup_at: d.next_followup_at || loc?.next_followup_at || null,
-            is_dnc: Boolean(d.is_dnc || loc?.is_dnc),
-            created_at: d.created_at,
-            updated_at: d.updated_at || d.created_at,
-          };
-      });
-
-      // Preserve local / sheet-synced leads that are not in Supabase yet
-      for (const locLead of local) {
-        if (!dbPhones.has(locLead.phone)) {
-          merged.push(locLead);
-        }
-      }
-
-      // Keep latest leads on top consistently
-      merged.sort((a, b) => {
-        const tA = Date.parse(a.last_call_at || a.updated_at || a.created_at || '') || 0;
-        const tB = Date.parse(b.last_call_at || b.updated_at || b.created_at || '') || 0;
-        return tB - tA;
-      });
-
-      // Only write & dispatch update event if leads actually changed
-      const prevSig = local.map((l) => `${l.phone}:${l.interest_status}:${l.call_attempts_count}:${l.total_connected_duration}:${l.last_call_at || ''}`).join('|');
-      const nextSig = merged.map((l) => `${l.phone}:${l.interest_status}:${l.call_attempts_count}:${l.total_connected_duration}:${l.last_call_at || ''}`).join('|');
-      if (prevSig !== nextSig) {
-        this.saveLeads(merged);
-      }
-    } catch (err) {
-      console.warn('Sync from Supabase failed:', err);
-    }
+    // No-op: Excel / Google Sheets is the single multi-device source of truth
   }
 
   // Batches
@@ -903,10 +800,9 @@ class CRMStore {
 
       if (leadsMap.has(phone)) {
         const existing = leadsMap.get(phone)!;
+        // Prefer latest Disposition from shared Excel sheet so all devices stay in sync
         const resolvedInterest =
-          existing.interest_status && existing.interest_status !== 'Undecided'
-            ? existing.interest_status
-            : ((latestDisp as InterestStatus) || existing.interest_status || 'Undecided');
+          (latestDisp as InterestStatus) || existing.interest_status || 'Undecided';
 
         leadsMap.set(phone, {
           ...existing,

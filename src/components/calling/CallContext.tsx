@@ -73,11 +73,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Real-time Mobile Call Sync Listener (polls every 5s cleanly, only emits UI updates when new data arrives)
+  // Real-time Excel / Google Sheet Sync Listener (polls every 5s cleanly, only emits UI updates when new data arrives)
   useEffect(() => {
-    // Initial sync of leads from Supabase cloud database
-    crmStore.syncFromSupabase();
-
     const pollMobileCalls = async () => {
       if (isPollingMobileRef.current) return;
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;

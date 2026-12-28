@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
 
@@ -125,10 +124,17 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Also fetch Final Log sheet dispositions in parallel so tags persist across browsers
+    // Also fetch Final Log sheet dispositions in parallel so tags persist across browsers/devices
     const finalLogDispByRowPhone = new Map<string, string>();
+    const finalLogDispByPhone = new Map<string, string>();
     try {
-      const finalRes = await fetch(FINAL_LOG_SHEET_CSV_URL, { cache: 'no-store' });
+      const finalRes = await fetch(FINAL_LOG_SHEET_CSV_URL, {
+        cache: 'no-store',
+        headers: {
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          Pragma: 'no-cache',
+        },
+      });
       if (finalRes.ok) {
         const text = await finalRes.text();
         const lines = text.trim().split('\n').map((l) => l.replace(/\r/g, '')).filter(Boolean);
@@ -144,6 +150,7 @@ export async function GET(req: NextRequest) {
             const ph = String(rowObj['Phone Number'] || '').replace(/\D/g, '').slice(-10);
             if (disp && ph) {
               finalLogDispByRowPhone.set(`${i + 1}_${ph}`, disp);
+              finalLogDispByPhone.set(ph, disp);
             }
           }
         }
@@ -205,6 +212,7 @@ export async function GET(req: NextRequest) {
         row['Tags'] ||
         row['Tag'] ||
         finalLogDispByRowPhone.get(`${sheetRowNum}_${cleanPhone.slice(-10)}`) ||
+        finalLogDispByPhone.get(cleanPhone.slice(-10)) ||
         ''
       ).trim();
 
