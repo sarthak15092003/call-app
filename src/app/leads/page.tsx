@@ -21,11 +21,12 @@ import {
   Shield,
   ArrowUpDown,
   Building,
+  RefreshCw,
 } from 'lucide-react';
 import { LeadDetailsModal } from '@/components/leads/LeadDetailsModal';
 
 export default function AllLeadsPage() {
-  const { startCall, openDispositionForLead } = useCall();
+  const { startCall, openDispositionForLead, syncSheetNow, isSyncingSheet } = useCall();
   const [currentUser, setCurrentUser] = useState<User>(crmStore.getCurrentUser());
   const [leads, setLeads] = useState<Lead[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -112,6 +113,17 @@ export default function AllLeadsPage() {
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => syncSheetNow(true).then(() => loadData())}
+            disabled={isSyncingSheet}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-xs font-semibold text-blue-700 dark:text-blue-300 shadow-sm transition-colors"
+            title="Sync latest calls from Google Sheet (auto-syncs every 5s when new data arrives)"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isSyncingSheet ? 'animate-spin' : ''}`} />
+            <span>{isSyncingSheet ? 'Syncing...' : 'Sync Excel'}</span>
+          </button>
+
           <Link
             href="/upload"
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white shadow-sm shadow-indigo-600/20 transition-colors"

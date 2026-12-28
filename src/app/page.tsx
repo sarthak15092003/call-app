@@ -21,6 +21,7 @@ import {
   Shield,
   Layers,
   Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -52,12 +53,13 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export default function DashboardPage() {
-  const { startCall } = useCall();
+  const { startCall, syncSheetNow, isSyncingSheet, lastSheetSyncAt } = useCall();
   const [currentUser, setCurrentUser] = useState<User>(crmStore.getCurrentUser());
   const [leads, setLeads] = useState<Lead[]>([]);
   const [attempts, setAttempts] = useState<CallAttempt[]>([]);
   const [batches, setBatches] = useState<LeadImportBatch[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [syncBanner, setSyncBanner] = useState<string | null>(null);
 
   // Filters
   const [selectedAgent, setSelectedAgent] = useState<string>('all');
@@ -79,6 +81,13 @@ export default function DashboardPage() {
     return () => window.removeEventListener('smartcall_store_update', loadData);
   }, []);
 
+  const handleManualSync = async () => {
+    const count = await syncSheetNow(true);
+    loadData();
+    setSyncBanner(count > 0 ? `Synced ${count} Excel call records` : 'Checked Excel sheet — up to date');
+    setTimeout(() => setSyncBanner(null), 3000);
+  };
+
   // Filtered Leads
   const filteredLeads = leads.filter((l) => {
     if (selectedAgent !== 'all' && l.assigned_agent_id !== selectedAgent) return false;
@@ -86,15 +95,24 @@ export default function DashboardPage() {
     return true;
   });
 
-  // Filtered Call Attempts
-  const filteredAttempts = attempts.filter((a) => {
-    if (selectedAgent !== 'all' && a.agent_id !== selectedAgent) return false;
-    if (dateFilter !== 'all') {
-      const today = new Date().toISOString().slice(0, 10);
-      if (dateFilter === 'today' && !a.start_time.startsWith(today)) return false;
-    }
-    return true;
-  });
+  // Filtered Call Attempts (sorted latest on top so new Excel rows appear immediately)
+  const filteredAttempts = attempts
+    .filter((a) => {
+      if (selectedAgent !== 'all' && a.agent_id !== selectedAgent) return false;
+      if (dateFilter !== 'all') {
+        const todayLocal = new Date().toLocaleDateString('en-CA');
+        const callLocal = new Date(a.start_time);
+        const callDateStr = !isNaN(callLocal.getTime()) ? callLocal.toLocaleDateString('en-CA') : a.start_time.slice(0, 10);
+        if (dateFilter === 'today' && callDateStr !== todayLocal) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const tA = new Date(a.start_time).getTime() || 0;
+      const tB = new Date(b.start_time).getTime() || 0;
+      if (tB !== tA) return tB - tA;
+      return (b.sheet_row || 0) - (a.sheet_row || 0);
+    });
 
   // KPI Calculations
   const totalLeadsUploaded = filteredLeads.length;
@@ -149,20 +167,20 @@ export default function DashboardPage() {
     { day: 'Today', calls: totalCallAttempts, connected: connectedCalls.length, interested: interestedLeads },
   ];
 
-  // Agent Performance Comparison Data
-  const agentPerformanceData = users
-    .filter((u) => u.role === 'agent')
-    .map((agent) => {
-      const agCalls = attempts.filter((a) => a.agent_id === agent.id);
-      const agConnected = agCalls.filter((a) => a.status === 'connected');
-      const agConversions = leads.filter((l) => l.assigned_agent_id === agent.id && l.interest_status === 'Converted').length;
-      return {
-        name: agent.name.split(' ')[0],
-        attempts: agCalls.length,
-        connected: agConnected.length,
-        converted: agConversions,
-      };
-    });
+  // Agent Performance Comparison Data (include all callers from sheets/users)
+  const agentPerformanceData = users.map((agent) => {
+    const agCalls = attempts.filter(
+      (a) => a.agent_id === agent.id || a.agent_name?.toLowerCase() === agent.name.toLowerCase()
+    );
+    const agConnected = agCalls.filter((a) => a.status === 'connected');
+    const agConversions = leads.filter((l) => l.assigned_agent_id === agent.id && l.interest_status === 'Converted').length;
+    return {
+      name: agent.name.split(' ')[0],
+      attempts: agCalls.length,
+      connected: agConnected.length,
+      converted: agConversions,
+    };
+  });
 
   // Lead Status Distribution Data for Pie Chart
   const statusCounts: Record<string, number> = {};
@@ -235,8 +253,34 @@ export default function DashboardPage() {
               <option value="today">Today Only</option>
             </select>
           </div>
+
+          {/* Sync Excel Sheet Button + 5s Auto-Sync Indicator */}
+          <button
+            type="button"
+            onClick={handleManualSync}
+            disabled={isSyncingSheet}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-70 text-white text-xs font-semibold shadow-sm shadow-blue-600/20 transition-colors"
+            title={lastSheetSyncAt ? `Auto-sync every 5s • Last checked: ${new Date(lastSheetSyncAt).toLocaleTimeString()}` : 'Sync call data from Excel/Google Sheet now'}
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isSyncingSheet ? 'animate-spin' : ''}`} />
+            <span>{isSyncingSheet ? 'Syncing...' : 'Sync Excel'}</span>
+          </button>
+
+          <span
+            className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
+            title="Automatically checks Google Sheet every 5 seconds and updates only when new call rows arrive"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            Auto-sync 5s
+          </span>
         </div>
       </div>
+
+      {syncBanner && (
+        <div className="px-4 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-xs font-medium text-blue-700 dark:text-blue-300">
+          {syncBanner}
+        </div>
+      )}
 
       {/* KPI Cards Grid (14 Key Metrics) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3">

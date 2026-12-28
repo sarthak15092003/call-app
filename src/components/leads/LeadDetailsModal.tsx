@@ -35,11 +35,24 @@ export const LeadDetailsModal: React.FC<LeadDetailsModalProps> = ({ leadId, onCl
 
   if (!leadId) return null;
 
-  const lead = crmStore.getLeadById(leadId);
+  const allLeads = crmStore.getLeads();
+  const normalizedTargetPhone = leadId.replace(/^lead_/, '').replace(/\D/g, '').slice(-10);
+  const lead =
+    crmStore.getLeadById(leadId) ||
+    (normalizedTargetPhone.length >= 7
+      ? allLeads.find((l) => (l.phone || '').replace(/\D/g, '').slice(-10) === normalizedTargetPhone)
+      : undefined);
   if (!lead) return null;
 
+  const leadCleanPhone = (lead.phone || '').replace(/\D/g, '').slice(-10);
   const allAttempts = crmStore.getCallAttempts();
-  const leadAttempts = allAttempts.filter((a) => a.lead_id === lead.id);
+  const leadAttempts = allAttempts
+    .filter(
+      (a) =>
+        a.lead_id === lead.id ||
+        (leadCleanPhone.length >= 7 && (a.customer_number || '').replace(/\D/g, '').slice(-10) === leadCleanPhone)
+    )
+    .sort((a, b) => (new Date(b.start_time).getTime() || 0) - (new Date(a.start_time).getTime() || 0));
 
   const handleToggleDnc = () => {
     const nextDnc = !lead.is_dnc;

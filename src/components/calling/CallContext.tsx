@@ -16,6 +16,9 @@ interface CallContextType {
     lead: Lead;
     attempt: CallAttempt;
   } | null;
+  isSyncingSheet: boolean;
+  lastSheetSyncAt: string | null;
+  syncSheetNow: (force?: boolean) => Promise<number>;
   startCall: (lead: Lead) => Promise<void>;
   endCall: () => void;
   simulateAnswer: () => void;
@@ -32,6 +35,8 @@ const CallContext = createContext<CallContextType | null>(null);
 export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [activeCall, setActiveCall] = useState<CallContextType['activeCall']>(null);
   const [dispositionCall, setDispositionCall] = useState<CallContextType['dispositionCall']>(null);
+  const [isSyncingSheet, setIsSyncingSheet] = useState(false);
+  const [lastSheetSyncAt, setLastSheetSyncAt] = useState<string | null>(null);
 
   const ringTimerRef = useRef<NodeJS.Timeout | null>(null);
   const connectTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -40,7 +45,35 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isPollingMobileRef = useRef<boolean>(false);
   const isPollingSheetRef = useRef<boolean>(false);
 
-  // Real-time Mobile Call Sync Listener (throttled & guarded against overlapping loops)
+  const syncSheetNow = async (force = false): Promise<number> => {
+    if (isPollingSheetRef.current) return 0;
+    if (!force && typeof document !== 'undefined' && document.visibilityState !== 'visible') return 0;
+    isPollingSheetRef.current = true;
+    if (force) setIsSyncingSheet(true);
+    try {
+      const url = force
+        ? `/api/telephony/sheet-sync?refresh=${Date.now()}`
+        : '/api/telephony/sheet-sync';
+      const sheetRes = await fetch(url, { cache: 'no-store' });
+      if (sheetRes.ok) {
+        const sheetData = await sheetRes.json();
+        if (sheetData.calls && Array.isArray(sheetData.calls)) {
+          // Only updates store & triggers UI event if new/changed calls are detected
+          crmStore.syncAllSheetCalls(sheetData.calls);
+          setLastSheetSyncAt(new Date().toISOString());
+          return sheetData.calls.length;
+        }
+      }
+      return 0;
+    } catch {
+      return 0;
+    } finally {
+      isPollingSheetRef.current = false;
+      if (force) setIsSyncingSheet(false);
+    }
+  };
+
+  // Real-time Mobile Call Sync Listener (polls every 5s cleanly, only emits UI updates when new data arrives)
   useEffect(() => {
     // Initial sync of leads from Supabase cloud database
     crmStore.syncFromSupabase();
@@ -82,31 +115,14 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     };
 
-    const pollSheetCalls = async () => {
-      if (isPollingSheetRef.current) return;
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-      isPollingSheetRef.current = true;
-      try {
-        const sheetRes = await fetch('/api/telephony/sheet-sync');
-        if (sheetRes.ok) {
-          const sheetData = await sheetRes.json();
-          if (sheetData.calls && Array.isArray(sheetData.calls)) {
-            crmStore.syncAllSheetCalls(sheetData.calls);
-          }
-        }
-      } catch {
-        // Silently continue
-      } finally {
-        isPollingSheetRef.current = false;
-      }
-    };
-
     // Initial sheet sync once on mount
-    pollSheetCalls();
+    syncSheetNow(false);
 
-    // Poll mobile-sync every 8s and sheet-sync every 30s (only when tab is visible)
-    const mobileInterval = setInterval(pollMobileCalls, 8000);
-    const sheetInterval = setInterval(pollSheetCalls, 30000);
+    // Auto sync every 5 seconds (only updates UI/store when new data arrives)
+    const mobileInterval = setInterval(pollMobileCalls, 5000);
+    const sheetInterval = setInterval(() => {
+      syncSheetNow(false);
+    }, 5000);
 
     return () => {
       clearInterval(mobileInterval);
@@ -355,6 +371,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         activeCall,
         dispositionCall,
+        isSyncingSheet,
+        lastSheetSyncAt,
+        syncSheetNow,
         startCall,
         endCall,
         simulateAnswer,
