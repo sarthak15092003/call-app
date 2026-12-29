@@ -613,8 +613,8 @@ export default function DashboardPage() {
                   </td>
                   <td className="px-4 py-3">
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
-                      <Zap className="w-3 h-3 text-amber-500" />
-                      {attempt.is_demo ? 'Demo Sandbox' : attempt.provider.toUpperCase()}
+                      <Zap className="w-3 h-3 text-emerald-500" />
+                      MOBILE_SIM (APK)
                     </span>
                   </td>
                   <td className="px-4 py-3 text-slate-400 font-mono text-[11px]">

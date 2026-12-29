@@ -156,13 +156,13 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       agent_id: currentUser.id,
       agent_name: currentUser.name,
       agent_number: currentUser.phone,
-      provider: settings.is_demo_mode ? 'demo' : settings.telephony_provider,
-      provider_call_id: `${settings.is_demo_mode ? 'DEMO' : settings.telephony_provider.toUpperCase()}-${Date.now()}`,
+      provider: 'mobile_sim',
+      provider_call_id: `APK-${Date.now()}`,
       status: 'initiated',
       start_time: new Date().toISOString(),
       ringing_duration: 0,
       connected_duration: 0,
-      is_demo: settings.is_demo_mode,
+      is_demo: false,
       created_at: new Date().toISOString(),
     };
 
@@ -268,10 +268,6 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       end_time: new Date().toISOString(),
       ringing_duration: activeCall.ringingDuration,
       connected_duration: finalStatus === 'connected' ? activeCall.connectedDuration : 0,
-      recording_url:
-        finalStatus === 'connected'
-          ? 'https://smartcall-demo.s3.amazonaws.com/recordings/sample_demo.mp3'
-          : undefined,
     };
 
     // Record the call attempt in local store

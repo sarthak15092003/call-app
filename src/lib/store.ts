@@ -39,7 +39,7 @@ export const INITIAL_CALL_ATTEMPTS: CallAttempt[] = [];
 export const INITIAL_FOLLOWUPS: FollowUp[] = [];
 
 export const INITIAL_SETTINGS: IntegrationSettings = {
-  telephony_provider: 'demo',
+  telephony_provider: 'mobile_sim',
   exotel_account_sid: '',
   exotel_api_key: '',
   exotel_api_token: '',
@@ -486,18 +486,29 @@ class CRMStore {
     return report;
   }
 
-  // Settings
+  // Settings (APK / mobile_sim only)
   getSettings(): IntegrationSettings {
-    return this.getItem(STORAGE_KEYS.SETTINGS, INITIAL_SETTINGS);
+    const stored = this.getItem(STORAGE_KEYS.SETTINGS, INITIAL_SETTINGS);
+    return {
+      ...stored,
+      telephony_provider: 'mobile_sim',
+      is_demo_mode: false,
+    };
   }
 
   saveSettings(settings: IntegrationSettings): void {
-    this.setItem(STORAGE_KEYS.SETTINGS, { ...settings, updated_at: new Date().toISOString() });
+    const normalized: IntegrationSettings = {
+      ...settings,
+      telephony_provider: 'mobile_sim',
+      is_demo_mode: false,
+      updated_at: new Date().toISOString(),
+    };
+    this.setItem(STORAGE_KEYS.SETTINGS, normalized);
     this.logAudit({
       action: 'SETTINGS_UPDATED',
       entity_type: 'settings',
       entity_id: 'integration_settings',
-      details: `Telephony provider set to ${settings.telephony_provider}. Demo mode: ${settings.is_demo_mode}`,
+      details: 'Telephony provider set to mobile_sim (Android APK).',
     });
   }
 

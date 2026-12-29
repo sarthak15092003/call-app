@@ -131,10 +131,8 @@ export default function CallHistoryPage() {
             onChange={(e) => setSelectedProvider(e.target.value)}
             className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none"
           >
-            <option value="all">All Telephony Providers</option>
-            <option value="exotel">Exotel Gateway</option>
-            <option value="myoperator">MyOperator</option>
-            <option value="demo">Demo Telephony Sandbox</option>
+            <option value="all">All Providers</option>
+            <option value="mobile_sim">Android Mobile APK (SIM)</option>
           </select>
 
           {/* Agent (Admin only) */}
@@ -190,8 +188,8 @@ export default function CallHistoryPage() {
                             {attempt.provider_call_id}
                           </div>
                           <div className="inline-flex items-center gap-1 text-[10px] text-slate-400 mt-0.5">
-                            <Zap className="w-3 h-3 text-amber-500" />
-                            <span>{attempt.is_demo ? 'Demo Sandbox' : attempt.provider.toUpperCase()}</span>
+                            <Zap className="w-3 h-3 text-emerald-500" />
+                            <span>MOBILE SIM (APK)</span>
                           </div>
                         </td>
 

@@ -48,9 +48,9 @@ export const ActiveCallBar: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30">
-              <Zap className="w-3 h-3 text-amber-400" />
-              {attempt.is_demo ? 'Telephony Demo Sandbox' : `Provider: ${attempt.provider.toUpperCase()}`}
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+              <Zap className="w-3 h-3 text-emerald-400" />
+              MOBILE SIM (APK)
             </span>
             <span className="text-xs text-slate-400">
               Call ID: <span className="font-mono text-slate-300">{attempt.provider_call_id.slice(-8)}</span>
@@ -138,12 +138,12 @@ export const ActiveCallBar: React.FC = () => {
           </div>
         </div>
 
-        {/* Telephony Simulator Control Toolbar (when in demo mode) */}
-        {attempt.is_demo && status === 'ringing' && (
+        {/* Call Outcome Control Toolbar */}
+        {status === 'ringing' && (
           <div className="mt-3 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-amber-400 font-medium flex items-center gap-1.5">
-              <Zap className="w-3.5 h-3.5" />
-              Telephony Simulation Controls:
+            <span className="text-xs text-slate-300 font-medium flex items-center gap-1.5">
+              <Zap className="w-3.5 h-3.5 text-emerald-400" />
+              Call Outcome Controls:
             </span>
             <div className="flex items-center gap-2">
               <button

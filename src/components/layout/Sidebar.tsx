@@ -84,10 +84,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           </div>
           <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
             <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
-            <span>{settings.is_demo_mode ? 'Demo Sandbox' : settings.telephony_provider.toUpperCase()}</span>
+            <span>MOBILE SIM (APK)</span>
           </div>
           <p className="text-[10px] text-slate-400 mt-0.5">
-            {settings.is_demo_mode ? 'Simulated calls active' : 'Live Gateway connected'}
+            Android APK Sync Active
           </p>
         </div>
 
