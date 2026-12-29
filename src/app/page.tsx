@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { crmStore } from '@/lib/store';
+import { getDispositionHexColor } from '@/lib/dispositions';
 import { formatIstTime, getIstHour, toIstDateKey } from '@/lib/timezone';
 import { Lead, CallAttempt, LeadImportBatch, User } from '@/types';
 import { useCall } from '@/components/calling/CallContext';
@@ -540,7 +541,7 @@ export default function DashboardPage() {
                   dataKey="value"
                 >
                   {pieData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={STATUS_COLORS[entry.name] || '#64748b'} />
+                    <Cell key={`cell-${index}`} fill={STATUS_COLORS[entry.name] || getDispositionHexColor(entry.name)} />
                   ))}
                 </Pie>
                 <Tooltip

@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { crmStore } from '@/lib/store';
-import { getDispositionBadgeClass, getDispositionDotClass } from '@/lib/dispositions';
+import { getAllDispositions, getDispositionBadgeClass, getDispositionDotClass } from '@/lib/dispositions';
 import { formatIstDate, formatIstDateTime } from '@/lib/timezone';
 import { Lead, User, InterestStatus, CallStatus } from '@/types';
 import { useCall } from '@/components/calling/CallContext';
@@ -172,14 +172,11 @@ export default function AllLeadsPage() {
             className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none"
           >
             <option value="all">All Interest Statuses</option>
-            <option value="Interested">Interested</option>
-            <option value="Follow-up Required">Follow-up Required</option>
-            <option value="Callback Requested">Callback Requested</option>
-            <option value="Converted">Converted</option>
-            <option value="Not Interested">Not Interested</option>
-            <option value="Wrong Number">Wrong Number</option>
-            <option value="Do Not Contact">Do Not Contact</option>
-            <option value="Undecided">Undecided</option>
+            {getAllDispositions(leads.map((l) => l.interest_status)).map((status) => (
+              <option key={status} value={status}>
+                {status}
+              </option>
+            ))}
           </select>
 
           {/* Call Status */}

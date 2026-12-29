@@ -3,7 +3,15 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useCall } from './CallContext';
-import { getDispositionBadgeClass, getDispositionDotClass } from '@/lib/dispositions';
+import {
+  CUSTOM_DISPOSITION_COLORS,
+  addCustomDisposition,
+  getAllDispositions,
+  getDispositionBadgeClass,
+  getDispositionDotClass,
+  isDefaultDisposition,
+  removeCustomDisposition,
+} from '@/lib/dispositions';
 import { InterestStatus } from '@/types';
 import {
   CheckCircle,
@@ -15,18 +23,8 @@ import {
   FileText,
   UserCheck,
   ShieldAlert,
+  Plus,
 } from 'lucide-react';
-
-const INTEREST_OPTIONS: { label: InterestStatus; color: string; desc: string }[] = [
-  { label: 'Interested', color: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30', desc: 'Positive response, product evaluation in progress' },
-  { label: 'Follow-up Required', color: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30', desc: 'Needs quote, demo or technical review' },
-  { label: 'Callback Requested', color: 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/30', desc: 'Customer asked to be reached at specific time' },
-  { label: 'Converted', color: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30', desc: 'Deal closed, contract approved / paid' },
-  { label: 'Not Interested', color: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30', desc: 'Declined offer or competitor locked' },
-  { label: 'Wrong Number', color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30', desc: 'Invalid person or wrong directory record' },
-  { label: 'Do Not Contact', color: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30', desc: 'Customer explicitly requested DNC suppression' },
-  { label: 'Undecided', color: 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/30', desc: 'Neutral, call was short or inconclusive' },
-];
 
 export const DispositionModal: React.FC = () => {
   const { dispositionCall, closeDispositionModal, submitDisposition } = useCall();
@@ -35,6 +33,14 @@ export const DispositionModal: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [followupDate, setFollowupDate] = useState('');
   const [priority, setPriority] = useState<'urgent' | 'high' | 'normal' | 'low'>('normal');
+  const [dispositionOptions, setDispositionOptions] = useState<string[]>(() => getAllDispositions());
+  const [showCustomInput, setShowCustomInput] = useState(false);
+  const [customLabel, setCustomLabel] = useState('');
+  const [customColorKey, setCustomColorKey] = useState<string>(CUSTOM_DISPOSITION_COLORS[0].key);
+
+  const refreshDispositionOptions = (extra?: string) => {
+    setDispositionOptions(getAllDispositions(extra ? [extra] : []));
+  };
 
   // AI analysis state
   const [isAiLoading, setIsAiLoading] = useState(false);
@@ -48,12 +54,14 @@ export const DispositionModal: React.FC = () => {
 
   useEffect(() => {
     if (dispositionCall) {
-      // Default to lead's existing status or 'Follow-up Required'
-      setSelectedStatus(
+      const initialStatus =
         dispositionCall.lead.interest_status !== 'Undecided'
           ? dispositionCall.lead.interest_status
-          : 'Follow-up Required'
-      );
+          : 'Follow-up Required';
+      setSelectedStatus(initialStatus);
+      refreshDispositionOptions(initialStatus);
+      setShowCustomInput(false);
+      setCustomLabel('');
       setNotes('');
       setFollowupDate('');
 
@@ -112,6 +120,24 @@ export const DispositionModal: React.FC = () => {
     const hoursStr = String(d.getHours()).padStart(2, '0');
     const minsStr = String(d.getMinutes()).padStart(2, '0');
     setFollowupDate(`${year}-${month}-${day}T${hoursStr}:${minsStr}`);
+  };
+
+  const handleAddCustomDisposition = () => {
+    const added = addCustomDisposition(customLabel, customColorKey);
+    if (!added) return;
+    refreshDispositionOptions(added);
+    setSelectedStatus(added);
+    setCustomLabel('');
+    setShowCustomInput(false);
+  };
+
+  const handleRemoveCustomDisposition = (e: React.MouseEvent, label: string) => {
+    e.stopPropagation();
+    removeCustomDisposition(label);
+    refreshDispositionOptions();
+    if (selectedStatus === label) {
+      setSelectedStatus('Undecided');
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -203,31 +229,101 @@ export const DispositionModal: React.FC = () => {
 
           {/* Interest Status Selection */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">
-              Lead Interest Status *
-            </label>
+            <div className="flex items-center justify-between mb-2">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                Lead Interest Status *
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowCustomInput((v) => !v)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{showCustomInput ? 'Close Custom' : 'Add Custom Disposition'}</span>
+              </button>
+            </div>
+
+            {showCustomInput && (
+              <div className="mb-3 p-3 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/30 space-y-2.5">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={customLabel}
+                    onChange={(e) => setCustomLabel(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCustomDisposition();
+                      }
+                    }}
+                    placeholder="Enter custom disposition (e.g. Hot Lead, Budget Issue, Busy Later)..."
+                    className="flex-1 px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomDisposition}
+                    disabled={!customLabel.trim()}
+                    className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition-colors whitespace-nowrap"
+                  >
+                    Add & Select
+                  </button>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Badge Color:</span>
+                  {CUSTOM_DISPOSITION_COLORS.map((preset) => (
+                    <button
+                      key={preset.key}
+                      type="button"
+                      onClick={() => setCustomColorKey(preset.key)}
+                      title={preset.label}
+                      className={`w-5 h-5 rounded-full ${preset.dot} transition-transform ${
+                        customColorKey === preset.key
+                          ? 'ring-2 ring-offset-2 ring-indigo-500 dark:ring-offset-slate-900 scale-110'
+                          : 'opacity-75 hover:opacity-100'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {INTEREST_OPTIONS.map((opt) => {
-                const isSelected = selectedStatus === opt.label;
-                const badgeCls = getDispositionBadgeClass(opt.label);
-                const dotCls = getDispositionDotClass(opt.label);
+              {dispositionOptions.map((label) => {
+                const isSelected = selectedStatus === label;
+                const badgeCls = getDispositionBadgeClass(label);
+                const dotCls = getDispositionDotClass(label);
+                const isCustom = !isDefaultDisposition(label);
                 return (
                   <button
-                    key={opt.label}
+                    key={label}
                     type="button"
-                    onClick={() => setSelectedStatus(opt.label)}
-                    className={`px-2.5 py-2.5 rounded-xl border text-left text-[11px] font-semibold transition-all whitespace-nowrap ${
+                    onClick={() => setSelectedStatus(label)}
+                    className={`group px-2.5 py-2.5 rounded-xl border text-left text-[11px] font-semibold transition-all whitespace-nowrap ${
                       isSelected
                         ? `${badgeCls} ring-2 ring-indigo-500 font-bold shadow-sm`
                         : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 min-w-0">
                         <span className={`w-2 h-2 rounded-full shrink-0 ${dotCls}`} />
-                        <span>{opt.label}</span>
+                        <span className="truncate">{label}</span>
                       </span>
-                      {isSelected && <CheckCircle className="w-3.5 h-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />}
+                      <span className="flex items-center gap-1 shrink-0">
+                        {isSelected && <CheckCircle className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />}
+                        {isCustom && (
+                          <span
+                            role="button"
+                            tabIndex={-1}
+                            onClick={(e) => handleRemoveCustomDisposition(e, label)}
+                            title={`Remove custom tag "${label}"`}
+                            className="p-0.5 rounded hover:bg-rose-100 dark:hover:bg-rose-900/50 text-slate-400 hover:text-rose-600 opacity-70 group-hover:opacity-100"
+                          >
+                            <X className="w-3 h-3" />
+                          </span>
+                        )}
+                      </span>
                     </div>
                   </button>
                 );

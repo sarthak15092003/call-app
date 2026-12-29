@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { crmStore } from '@/lib/store';
-import { getDispositionBadgeClass } from '@/lib/dispositions';
+import { addCustomDisposition, getAllDispositions, getDispositionBadgeClass } from '@/lib/dispositions';
 import { formatIstDateTime, toIstDateKey } from '@/lib/timezone';
 import { DailyReport, CallAttempt, Lead } from '@/types';
 import { generateDailyReportPDF, generateDailyReportExcel } from '@/lib/reports';
@@ -31,19 +31,6 @@ import {
   UserCheck,
 } from 'lucide-react';
 
-const DEFAULT_DISPOSITIONS = [
-  'Interested',
-  'Follow-up Required',
-  'Callback Requested',
-  'Converted',
-  'Not Interested',
-  'Wrong Number',
-  'Do Not Contact',
-  'Hot Lead',
-  'Price Negotiation',
-  'Meeting Scheduled',
-];
-
 export default function ReportsPage() {
   const [reports, setReports] = useState<DailyReport[]>([]);
   const [selectedReport, setSelectedReport] = useState<DailyReport | null>(null);
@@ -63,32 +50,38 @@ export default function ReportsPage() {
   const [syncStatusMsg, setSyncStatusMsg] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<'excel_ledger' | 'daily_summary'>('excel_ledger');
 
-  // Custom Items / Dispositions state
-  const [dispositionOptions, setDispositionOptions] = useState<string[]>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('smartcall_disposition_options');
-      if (saved) {
-        try {
-          return JSON.parse(saved);
-        } catch (e) {}
-      }
-    }
-    return DEFAULT_DISPOSITIONS;
-  });
+  // Custom Items / Dispositions state (shared with DispositionModal via lib/dispositions)
+  const [dispositionOptions, setDispositionOptions] = useState<string[]>(() =>
+    getAllDispositions(['Hot Lead', 'Price Negotiation', 'Meeting Scheduled']).filter(
+      (d) => d !== 'Undecided'
+    )
+  );
   const [selectedDispositions, setSelectedDispositions] = useState<Record<string, string>>({});
   const [savedRowIds, setSavedRowIds] = useState<Record<string, boolean>>({});
   const [updatingRowId, setUpdatingRowId] = useState<string | null>(null);
 
+  useEffect(() => {
+    const syncCustomDisps = () => {
+      setDispositionOptions(
+        getAllDispositions(['Hot Lead', 'Price Negotiation', 'Meeting Scheduled']).filter(
+          (d) => d !== 'Undecided'
+        )
+      );
+    };
+    window.addEventListener('smartcall_dispositions_updated', syncCustomDisps);
+    return () => window.removeEventListener('smartcall_dispositions_updated', syncCustomDisps);
+  }, []);
+
   const handleAddCustomOption = () => {
     const custom = window.prompt('Enter new custom tag / disposition:');
     if (custom && custom.trim().length > 0) {
-      const trimmed = custom.trim();
-      if (!dispositionOptions.includes(trimmed)) {
-        const updated = [...dispositionOptions, trimmed];
-        setDispositionOptions(updated);
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('smartcall_disposition_options', JSON.stringify(updated));
-        }
+      const added = addCustomDisposition(custom.trim());
+      if (added) {
+        setDispositionOptions(
+          getAllDispositions(['Hot Lead', 'Price Negotiation', 'Meeting Scheduled']).filter(
+            (d) => d !== 'Undecided'
+          )
+        );
       }
     }
   };

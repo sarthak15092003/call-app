@@ -12,7 +12,7 @@ export interface User {
   created_at: string;
 }
 
-export type InterestStatus =
+export type DefaultInterestStatus =
   | 'Interested'
   | 'Not Interested'
   | 'Follow-up Required'
@@ -21,6 +21,8 @@ export type InterestStatus =
   | 'Wrong Number'
   | 'Do Not Contact'
   | 'Undecided';
+
+export type InterestStatus = DefaultInterestStatus | (string & {});
 
 export type CallStatus =
   | 'initiated'
